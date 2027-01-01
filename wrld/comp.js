@@ -50,10 +50,11 @@
   const ERA = [[/what is love|juiced up/i,'JUTE'],[/affliction/i,'AFF'],[/heartbroken/i,'HIH'],[/juicewrld 9 9 9/i,'JW999'],[/bingedrinking/i,'BDM'],[/nothing'?s different/i,'ND'],[/goodbye/i,'GBGR'],[/drugs|too soon|up next|kill's/i,'WOD'],[/death race/i,'DRFL'],[/outsiders/i,'OUT'],[/posthumous|legends never|fighting demons|party never|pre-party/i,'POST'],[/twilight zone/i,'AFF']];
   const eraOf = d => (ERA.find(([r]) => r.test(d)) || [,''])[1];
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
-  const VER = /\s*[\(\[](v\d[\w.]*|extended|mix \d+|alt(?:ernate)?[^)\]]*|(?:pro ?tools|logic)[^)\]]*|(?:melody|instrumental) stems?|melody)[\)\]]|\s*\[\d+\]$/gi;
-  const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').trim();
-  const name = (t, album) => { const full = album ? t.replace(/^\d{2} (?=\S)/,'') : t, tags = (full.match(VER)||[]).map(x => x.trim().replace(/^[\(\[]|[\)\]]$/g,'')); return {title:full, clean:full.replace(VER,'').trim(), ver:tags.join(', ')}; };
-  const key = t => W.norm(W.short(t.replace(VER,'')));
+  // words in brackets that mean "another version of the same song"
+  const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|tv mix|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
+  const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').trim();
+  const key = t => W.norm(W.short(t.replace(VER,'')).replace(/[.'’]/g,''));
+  const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
 
   async function build(raw) {
     const files = raw.map(r => ({id:r[0], name:r[1], dir:r[2], size:r[3], raw:r, song:null, kind:(KIND.find(([x]) => x.test(r[2]))||[,'extra'])[1]}));
@@ -64,7 +65,7 @@
     let n = 0;
     for (const f of main) {
       if (++n % 400 === 0) await rest();
-      const out = /1\. Released Disc/.test(f.dir), x = name(bare(f.name), out), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder;
+      const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder;
       if (!k) continue;
       const have = byKey.get(k) || []; let s = have.find(h => h.era === e) || have[0];
       if (!s) { let id = W.slug(W.short(x.clean)) || 'song-'+n; while (ids.has(id)) id += '-2'; ids.add(id); const sh = W.short(x.clean) || x.clean;
@@ -75,13 +76,13 @@
     const link = (f, t) => { for (const p of t.split(' + ')) { const h = byKey.get(key(p)); if (h) { const e = eraOf(f.dir), s = h.find(q => q.era === e) || h[0]; s.files.push(f); f.song ??= s; } } };
     for (const f of files) { if (f.kind === 'session') link(f, bare(f.name)); else if (f.kind === 'inst' && /Loops|Stems/.test(f.dir)) link(f, f.dir.split('/')[2]||''); f.label ??= bare(f.name); }
     // Original files carry engineers' names, so look for the longest song title inside the file name
-    const keys = [...byKey.keys()].filter(k => k.length > 3).sort((a,b) => b.length-a.length), first = new Map(); keys.forEach(k => { const w = k.split(' ')[0]; first.has(w) ? first.get(w).push(k) : first.set(w,[k]); });
-    const loose = s => W.norm(s.replace(/([a-z])['’]([a-z])/gi,'$1$2')), look = new Map(keys.map(k => [k.replace(/ (?=(?:t|s|m|re|ll|ve|d)\b)/g,''), k]));
-    const firstL = new Map(); [...look.keys()].sort((a,b) => b.length-a.length).forEach(k => { const w = k.split(' ')[0]; firstL.has(w) ? firstL.get(w).push(k) : firstL.set(w,[k]); });
+    const first = new Map(), tight = new Map(); [...byKey.keys()].sort((a,b) => b.length-a.length).forEach(k => { const c = k.replace(/ /g,''); if (c.length > 4 && !tight.has(c)) tight.set(c,k); if (k.length < 3) return; const w = k.split(' ')[0]; first.has(w) ? first.get(w).push(k) : first.set(w,[k]); });
+    const loose = t => W.norm(t.replace(/_/g,' ').replace(/[.'’]/g,''));
     n = 0;
     for (const f of files) { if (f.kind !== 'og') continue; if (++n % 300 === 0) await rest();
-      const t = loose(bare(f.name).replace(/_/g,' ')).replace(/^(?:\d+ )?(?:juice ?w?r?l?d?|jw|juerce)(?: wrld)? (?=\S)/,''), ws = t.split(' '), e = eraOf(f.dir); let best, bl = 0;
-      ws.forEach((w,i) => { for (const k of firstL.get(w)||[]) { const at = i === 0; if (k.length + (at?4:0) <= bl) break; if (!at && k.indexOf(' ') < 0 && k.length < 6) continue; if ((' '+ws.slice(i).join(' ')+' ').startsWith(' '+k+' ')) { const h = byKey.get(look.get(k)), s = h.find(q => q.era === e) || h[0]; const sc = k.length + (at?4:0) + (s.era === e ? 3 : 0); if (sc > bl) { bl = sc; best = s; } } } });
+      const t = loose(f.name.replace(/\.[a-z0-9]{2,6}$/i,'')).replace(/^(?:\d+ )?(?:juice ?w?r?l?d?|jw|juerce)(?: wrld)? (?=\S)/,''), ws = t.split(' '), e = eraOf(f.dir); let best, bl = 0;
+      ws.forEach((w,i) => { for (const k of first.get(w)||[]) { const at = i === 0; if (k.length + (at?4:0) <= bl) break; if (!at && k.indexOf(' ') < 0 && k.length < 6) continue; if ((' '+ws.slice(i).join(' ')+' ').startsWith(' '+k+' ')) { const h = byKey.get(k), s = h.find(q => q.era === e) || h[0]; const sc = k.length + (at?4:0) + (s.era === e ? 3 : 0); if (sc > bl) { bl = sc; best = s; } } } });
+      if (!best) { const c = loose(f.name.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/^.*?\b(?:wrld|juice)\s*-\s*/i,'').replace(/\s*(?:\(|v ?\d).*$/i,'')).replace(/ /g,''), h = byKey.get(tight.get(c)); if (h) best = h.find(q => q.era === e) || h[0]; }
       if (best) { best.files.push(f); f.song = best; } }
     for (const s of all) if (!s.len || s.est) { const f = (s.files||[]).find(f => f.kind === 'song' && /\.mp3$/i.test(f.name)); if (f) { s.len = Math.round(f.size/40000); s.est = true; } } // 320 kbps, so size gives the length
     C.files = files; return all;
