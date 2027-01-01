@@ -5,7 +5,7 @@
   const day = d => Date.UTC(+d.slice(0,4), d.slice(4,6)-1, +d.slice(6,8)) / 864e5;
   const waited = s => s.rec.length === 8 && s.rel.length === 8 && s.rel >= s.rec ? day(s.rel) - day(s.rec) : null;
   const isOut = s => s.status === 'released';
-  const LABEL = {released:'Released', leaked:'Leaked', unsurfaced:'Not surfaced', misc:'Other', session:'Studio session'};
+  const LABEL = {released:'Released', unreleased:'Unreleased'};
   const full = () => W.all.length > W.songs.length, accent = s => full() ? !isOut(s) : s.rel > '20191208';
 
   // ---- Home: his whole recorded life as one waveform ----
@@ -35,16 +35,16 @@
       for (let i = 0; i < L.length; i += k) { const g = L.slice(i, i+k), s = g[0], x = i*step, len = Math.max(...g.map(o => o.len)), bh = Math.max(6, Math.min(1, (len-10)/335)*ph);
         cx.fillStyle = g.filter(accent).length*2 > g.length ? e.hot : e.ink; cx.globalAlpha = s.recEra === e.code ? 1 : .58;
         cx.fillRect(x, (ph-bh)/2, bw, bh);
-        const yr = s.rec.slice(0,4); if (yr !== y) { y = yr; if (x - lastX > 38) { cx.globalAlpha = 1; cx.fillStyle = e.ink; cx.fillText(yr, Math.min(x, w-34), h-5); lastX = x; } }
+        const yr = s.rec.slice(0,4); if (yr && yr > y) { y = yr; if (x - lastX > 38) { cx.globalAlpha = 1; cx.fillStyle = e.ink; cx.fillText(yr, Math.min(x, w-34), h-5); lastX = x; } }
       } cx.globalAlpha = 1;
     }
     function show(i) {
       at = Math.max(0, Math.min(L.length-1, i)); const s = pick = L[at], e = era(s.recEra);
       paint(s.recEra); draw(); head.style.transform = `translateX(${(at+.31)*w/L.length}px)`;
       $('t-title').textContent = s.short; $('t-art').innerHTML = sleeve(s); $('t-art').href = $('t-open').href = '#song-'+s.id;
-      $('t-meta').textContent = `Recorded ${date(s.rec)}${s.prod.length ? ', produced by ' + s.prod.slice(0,3).join(', ') : ''}`;
+      $('t-meta').textContent = `${s.rec ? 'Recorded ' + date(s.rec) : 'From the ' + era(s.era).name + ' folder'}${s.prod.length ? ', produced by ' + s.prod.slice(0,3).join(', ') : ''}`;
       $('t-era').textContent = `${e.name} era, ${status(s)}`;
-      wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${date(s.rec)}`);
+      wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${s.rec ? date(s.rec) : e.name}`);
     }
     let raf = 0, px = 0, box = null;
     const move = x => { px = x; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const i = Math.floor((px-box.left)/box.width*L.length); if (i !== at) show(i); }); };
@@ -58,7 +58,7 @@
     document.fonts?.ready.then(() => { drawn = ''; if (root.contains(wave)) draw(); });
 
     // On this day, or the closest day that has something
-    const ev = []; for (const s of W.all) { if (s.rec.length===8) ev.push([s.rec,'Recorded',s]); if (s.rel.length===8) ev.push([s.rel,'Released',s]); else if (s.sur?.length===8) ev.push([s.sur,'Leaked',s]); }
+    const ev = []; for (const s of W.all) { if (s.rec.length===8) ev.push([s.rec,'Recorded',s]); if (s.rel.length===8) ev.push([s.rel,'Released',s]);  }
     const doy = m => day('2024'+m), gap = m => (doy(m) - doy(md) + 366) % 366;
     let best = 999; for (const [d] of ev) best = Math.min(best, gap(d.slice(4)));
     const hits = ev.filter(([d]) => gap(d.slice(4)) === best), dd = hits[0][0].slice(4);
@@ -67,14 +67,14 @@
     return () => { ro.disconnect(); cancelAnimationFrame(raf); };
   }});
 
-  const status = s => isOut(s) ? (s.rel ? 'released ' + date(s.rel) : 'released') : s.status === 'leaked' ? (s.sur ? 'unreleased, leaked ' + date(s.sur) : 'unreleased, leaked') : s.status === 'unsurfaced' ? 'unreleased, never surfaced' : 'not an official release';
-  const NONE = {leaked:{name:'Unreleased, leaked'}, unsurfaced:{name:'Unreleased, never surfaced'}, misc:{name:'Everything else'}};
+  const status = s => isOut(s) ? (s.rel ? 'released ' + date(s.rel) : 'released') : 'unreleased';
+  const NONE = {name:'Unreleased'};
 
   // ---- Songs: every one, only the rows on screen exist ----
   const ROW = 64, sf = W.store.get('songs', {q:'', st:'', era:'', by:'rec'});
   W.page('songs', {grows:true, title:'Songs', render(root) {
     paint('GBGR'); const opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
-    root.innerHTML = `<div class="sh"><h1>Songs</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Find a song or producer" aria-label="Find a song or producer" value="${esc(sf.q)}"><select class="field" id="s-st" aria-label="Status">${[['','Released and unreleased'],['released','Released'],['un','Unreleased'],['leaked','Leaked'],['unsurfaced','Never surfaced']].map(o => opt(o[0],o[1],sf.st)).join('')}</select><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[['rec','Recorded, oldest first'],['new','Newest leak or release'],['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><b id="full-note">${W.full.note()}</b><div id="s-list"></div>`;
+    root.innerHTML = `<div class="sh"><h1>Songs</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Find a song or producer" aria-label="Find a song or producer" value="${esc(sf.q)}"><select class="field" id="s-st" aria-label="Status">${[['','Released and unreleased'],['released','Released'],['un','Unreleased']].map(o => opt(o[0],o[1],sf.st)).join('')}</select><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[['rec','Recorded, oldest first'],['new','Newest release'],['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p><div id="s-list"></div>`;
     const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
     const text = new Map(W.all.map(s => [s, W.norm(s.title + ' ' + s.prod.join(' ')) + ' ' + (s.keys||[]).join(' ')]));
     const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), sorts = {rec:(a,b) => (!a.rec)-(!b.rec) || (pad(a.rec) < pad(b.rec) ? -1 : 1), new:(a,b) => last(a) > last(b) ? -1 : 1, az:(a,b) => a.short.localeCompare(b.short), len:(a,b) => b.len-a.len};
@@ -98,7 +98,7 @@
   }});
   const find = a => W.eras.find(e => e.slug === a) || W.eras[6];
   W.page('era', {grows:true, title:a => find(a).name, render(root, a) {
-    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(); inEra(e).forEach(s => { const pn = isOut(s) ? s.project : NONE[s.status] || NONE.misc; if (!g.has(pn)) g.set(pn, []); g.get(pn).push(s); });
+    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(); inEra(e).forEach(s => { const pn = isOut(s) ? s.project : NONE; if (!g.has(pn)) g.set(pn, []); g.get(pn).push(s); });
     const link = (x, t) => x ? `<a class="btn alt" href="#era-${x.slug}">${t}: ${esc(x.name)}</a>` : '';
     root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p></div>${[...g].map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}<div class="cols">${l.map(s => row(s)).join('')}</div></section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
   }});
@@ -121,6 +121,26 @@
     root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(p.name)}</h1><p>${l.length} song${l.length>1?'s':''} with Juice WRLD, in the order they were recorded.</p></div><div class="cols">${l.map(s => row(s, (s.rec||s.rel).slice(0,4))).join('')}</div>${m.length ? `<section><h2>Worked alongside</h2><p class="names">${m.map(([n,k]) => `<a href="#person-${W.slug(n)}">${esc(n)} (${k})</a>`).join('')}</p></section>` : ''}</div>`;
   }});
 
+  // ---- Files from the comp, on each song page ----
+  const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
+  const GROUPS = [['song','Versions'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
+  const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, load:p => W.comp.load(f,p)});
+  const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended/i.test(a.ver)-/extended/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
+  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li><b>${esc(f.label)}</b><span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
+  function onFile(s, root) { root.onclick = async ev => { const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
+      if (PLAY.test(f.name)) { const l = s.files.filter(x => x.kind === f.kind && PLAY.test(x.name)); W.player?.play(l.map(track), l.indexOf(f)); return; }
+      b.disabled = true; try { const u = URL.createObjectURL(await W.comp.load(f, p => { b.textContent = Math.round(p*100)+'%'; })), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); b.textContent = 'Saved'; } catch { b.textContent = 'Try again'; } b.disabled = false; }; }
+
+  // ---- Connect ----
+  W.page('connect', {title:'Connect my comp', render(root) {
+    paint('GBGR'); const C = W.comp, on = C.connected;
+    root.innerHTML = `<div class="stack"><div class="top"><h1>${on ? 'Your comp is connected' : 'Connect my comp'}</h1><p>${on ? `${C.files.length.toLocaleString()} files and ${W.all.length.toLocaleString()} songs. New uploads to Filen show up here by themselves.` : 'Paste the Filen link to your compilation folder. You only do this once on each device.'}</p></div>
+      <form id="c-form"><label for="c-link">${on ? 'Use a different link' : 'Filen folder link'}</label><div class="acts"><input class="field" id="c-link" type="password" autocomplete="off" placeholder="https://app.filen.io/#/f/..."><button class="btn" type="submit">Connect</button></div><p id="c-msg" role="status"></p></form>
+      <p>The link is saved on this device only. Files go from Filen straight to your browser.</p>${on ? '<div class="acts"><a class="btn" href="#songs">See the songs</a><button class="btn alt" type="button" id="c-off">Remove from this device</button></div>' : ''}</div>`;
+    root.querySelector('#c-off')?.addEventListener('click', C.forget);
+    root.querySelector('#c-form').onsubmit = async ev => { ev.preventDefault(); const b = ev.target.querySelector('button'), m = root.querySelector('#c-msg'); b.disabled = true; try { await C.connect(root.querySelector('#c-link').value); W.go('songs'); } catch (e) { m.textContent = e.message; b.disabled = false; } };
+  }});
+
   // ---- Song ----
   W.page('song', {grows:true, title:a => W.byId.get(a)?.short || 'Song', render(root, a) {
     const s = W.byId.get(a); if (!s) { root.innerHTML = '<h1>That song isn’t here</h1><p>Press Search and try part of the title.</p>'; return; }
@@ -129,12 +149,12 @@
     const f = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
     root.innerHTML = `<div class="stack"><div class="song"><div class="art">${sleeve(s)}</div><div class="top"><h1>${esc(s.title)}</h1>
       <p>${n == null ? esc(status(s)[0].toUpperCase() + status(s).slice(1)) + '.' : n === 0 ? 'Recorded and released the same day.' : `He recorded it ${years(n)} before it came out.`}</p>
-      <div class="acts"><button class="btn" id="mine" type="button" hidden>Play from my files</button>${!isOut(s) ? '' : `<a class="btn" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>`}</div></div></div>
-      <dl>${f('Recorded', date(s.rec))}${f('Released', s.rel && date(s.rel))}${f('Leaked', s.sur && !isOut(s) && date(s.sur))}${f('Recorded in', `<a href="#era-${e.slug}">${esc(e.name)}</a>`)}${f('Came out on', esc(s.project.name))}${f('Studio', esc(s.studio))}${f('Length', time(s.len))}${f('Tempo', s.bpm ? s.bpm + ' BPM' : '')}${f('Produced by', s.prod.map(p => `<a href="#person-${W.slug(p)}">${esc(p)}</a>`).join(', '))}</dl>
-      ${(s.versions||[]).length > 1 ? `<section><h2>${s.versions.length} versions and sessions</h2><ul class="vers">${s.versions.map(v => `<li><b>${esc(v.title)}</b><span>${esc(v.label)}</span><span>${LABEL[v.status]||''}</span><span>${v.rec ? date(v.rec) : ''}</span><span>${time(v.len)}</span></li>`).join('')}</ul></section>` : ''}
-      ${near.length ? `<section><h2>Recorded around the same time</h2><div class="cols">${near.map(x => row(x, date(x.rec))).join('')}</div></section>` : ''}</div>`;
-    const b = root.querySelector('#mine'), sync = () => { b.hidden = !W.files?.has?.(s); }; sync(); W.files?.onchange?.add(sync); b.onclick = () => W.files.playSong(s);
-    return () => W.files?.onchange?.delete(sync);
+      <div class="acts"><button class="btn" id="play" type="button" hidden>Play</button><button class="btn alt" id="mine" type="button" hidden>Play from my files</button>${!isOut(s) ? '' : `<a class="btn" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>`}</div></div></div>
+      <dl>${f('Recorded', s.rec && date(s.rec))}${f('Released', s.rel && date(s.rel))}${f('Recorded in', `<a href="#era-${e.slug}">${esc(e.name)}</a>`)}${f('Came out on', esc(s.project.name))}${f('Studio', esc(s.studio))}${f('Length', s.len && (s.est ? 'About ' : '') + time(s.len))}${f('Tempo', s.bpm ? s.bpm + ' BPM' : '')}${f('Produced by', s.prod.map(p => `<a href="#person-${W.slug(p)}">${esc(p)}</a>`).join(', '))}</dl>
+      ${fileList(s)}
+      ${near.length ? `<section><h2>Recorded around the same time</h2><div class="cols">${near.map(x => row(x, x.rec ? date(x.rec) : time(x.len))).join('')}</div></section>` : ''}</div>`;
+    const b = root.querySelector('#mine'), sync = () => { b.hidden = !W.files?.has?.(s); }; sync(); W.files?.onchange?.add(sync); b.onclick = () => W.files.playSong(s); onFile(s, root); const pb = root.querySelector('#play'), bf = best(s); if (bf) { pb.hidden = false; pb.onclick = () => W.player?.play([track(bf)], 0); }
+    return () => { root.onclick = null; W.files?.onchange?.delete(sync); };
   }});
 
   // ---- Search ----

@@ -157,7 +157,7 @@
     rootName = name; note = ''; busy = `Looking through ${name}`; ui?.draw();
     const c = collector(my); sliceEnd = performance.now() + 6;
     try {
-      await walk(c); if (my !== job) return;
+      await walk(c, my); if (my !== job) return;
       const now = c.paths.join('\0');
       if (first || now !== joined) { joined = now; busy = `Sorting ${songsN(c.paths.length)}`; ui?.status(); if (!await build(c.paths, remember ? null : c.files, my)) return; }
       if (remember) save('list', joined);
@@ -169,7 +169,24 @@
     busy = ''; ui?.draw();
   }
 
-  const scanDir = handle => load(handle.name, async c => {
+  // Scans in a worker: 20,000 file handles cost a 200ms clean-up pause on whichever thread made them.
+  const SCAN = `onmessage = async ({data:[root, rx]}) => { const re = new RegExp(rx, 'i'), todo = [[root, '']]; let out = [], at = performance.now();
+    const send = () => { postMessage(out); out = []; at = performance.now(); };
+    try { while (todo.length) { const [h, p] = todo.pop();
+      try { for await (const [n, k] of h.entries()) { if (n[0] === '.') continue; if (k.kind === 'directory') todo.push([k, p + n + '/']); else if (re.test(n)) out.push(p + n); if (performance.now() - at > 150) send(); } } catch (e) { if (!p) throw e; } }
+      send(); postMessage('done'); } catch (e) { postMessage({fail:e.name}); } }`;
+  const inWorker = (handle, c, my) => new Promise((ok, no) => { // false when this browser won't run it, so the page scans instead
+    let w, src = '', late = 0; const end = (fn, v) => { clearTimeout(late); w?.terminate(); URL.revokeObjectURL(src); fn(v); };
+    try {
+      src = URL.createObjectURL(new Blob([SCAN], {type:'text/javascript'})); w = new Worker(src);
+      w.onerror = w.onmessageerror = () => { c.paths.length = 0; end(ok, false); };
+      w.onmessage = ({data}) => { clearTimeout(late); if (my !== job) return end(no, new DOMException('', 'AbortError')); if (data === 'done') return end(ok, true); if (data.fail) return end(no, new DOMException('', data.fail)); for (const p of data) c.paths.push(p); c.say(); };
+      late = setTimeout(() => end(ok, false), 4000); w.postMessage([handle, AUDIO.source]);
+    } catch { end(ok, false); }
+  });
+
+  const scanDir = handle => load(handle.name, async (c, my) => {
+    if (await inWorker(handle, c, my) || my !== job) return;
     const todo = [[handle, '']];
     while (todo.length) {
       const [h, at] = todo.pop();

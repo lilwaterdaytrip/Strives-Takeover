@@ -40,10 +40,12 @@ window.W = (() => {
     for (const s of all) {
       byId.set(s.id, s);
       s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era;
-      if (s.rec) line.push(s);
+      if (s.rec || s.files?.length) line.push(s);
       for (const p of s.prod) { const k = slug(p); if (!k) continue; if (!people.has(k)) people.set(k,{name:p,id:k,songs:[]}); const l = people.get(k).songs; if (l[l.length-1] !== s) l.push(s); }
     }
-    line.sort((a,b) => pad(a.rec) < pad(b.rec) ? -1 : pad(a.rec) > pad(b.rec) ? 1 : 0);
+    // no known date: it sits in the middle of the era whose folder it is in
+    const mid = Object.fromEntries(eras.map(e => [e.code, e.code === 'POST' ? '20191209' : e.from.slice(0,4) === (e.to||'').slice(0,4) ? e.from.slice(0,4) + String(Math.round((+e.from.slice(4).padEnd(4,'0') + +e.to.slice(4))/2)).padStart(4,'0') : pad(e.to || e.from)])); const at = new Map(line.map(s => [s, s.rec ? pad(s.rec) : mid[s.era]]));
+    line.sort((a,b) => at.get(a) < at.get(b) ? -1 : at.get(a) > at.get(b) ? 1 : 0);
   }
 
   const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];

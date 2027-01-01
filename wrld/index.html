@@ -24,7 +24,7 @@
   <button class="btn alt" id="find-open" type="button">Search</button>
 </header>
 <main id="page"></main>
-<footer><p>Unofficial fan project, not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. Song facts come from the public APIs of <a href="https://juicewrld.io">juicewrld.io</a> and <a href="https://juicewrldapi.com">juicewrldapi.com</a>, January 2027. Music in My files stays on your device.</p></footer>
+<footer><p>Unofficial fan project, not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. Songs come from your own comp. Dates and credits for the official releases were looked up on juicewrld.io and juicewrldapi.com in January 2027.</p></footer>
 <div id="player" hidden></div>
 <dialog id="find" aria-label="Search">
   <input class="field" id="find-q" type="search" placeholder="Song, producer or era" autocomplete="off" aria-label="Search songs, producers and eras">
@@ -36,6 +36,6 @@
 <script src="pages.js"></script>
 <script src="games.js"></script>
 <script src="files.js"></script>
-<script>document.querySelectorAll('nav a').forEach(a => a.hidden = !W.pages[a.hash.slice(1)]); addEventListener('hashchange', W.route); W.route();</script>
+<script>document.querySelectorAll('nav a').forEach(a => a.hidden = !W.pages[a.hash.slice(1)]); addEventListener('hashchange', W.route); W.route(); W.comp.start();</script>
 </body>
 </html>
