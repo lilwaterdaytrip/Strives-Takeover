@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>999 WRLD</title>
+<meta name="claude:search" content="999 WRLD, a fast unofficial Juice WRLD fan site. Drag across every official song in the order he recorded them, browse his eras and the producers he worked with, play daily guessing games, and listen to your own music folder in the browser. Bold full-page colour that changes with each era.">
+<meta name="description" content="An unofficial Juice WRLD fan site: every official song in the order he recorded them, his eras, his producers, daily games and a player for your own files.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a5aa6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a5aa6'/%3E%3Cpath d='M6 13h3v6H6zM12 7h3v18h-3zM18 10h3v12h-3zM24 14h3v4h-3z' fill='%23ffe04a'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="pages.css">
+<link rel="stylesheet" href="games.css">
+<link rel="stylesheet" href="files.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#home">999 WRLD</a>
+  <nav aria-label="Main">
+    <a href="#home">Home</a><a href="#eras">Eras</a><a href="#people">People</a><a href="#games">Games</a><a href="#files">My files</a>
+  </nav>
+  <button class="btn alt" id="find-open" type="button">Search</button>
+</header>
+<main id="page"></main>
+<footer><p>Unofficial fan project, not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. Song facts come from the public APIs of <a href="https://juicewrld.io">juicewrld.io</a> and <a href="https://juicewrldapi.com">juicewrldapi.com</a>, January 2027. Music in My files stays on your device.</p></footer>
+<div id="player" hidden></div>
+<dialog id="find" aria-label="Search">
+  <input class="field" id="find-q" type="search" placeholder="Song, producer or era" autocomplete="off" aria-label="Search songs, producers and eras">
+  <div class="hits" id="find-hits"></div>
+</dialog>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="pages.js"></script>
+<script src="games.js"></script>
+<script src="files.js"></script>
+<script>document.querySelectorAll('nav a').forEach(a => a.hidden = !W.pages[a.hash.slice(1)]); addEventListener('hashchange', W.route); W.route();</script>
+</body>
+</html>
