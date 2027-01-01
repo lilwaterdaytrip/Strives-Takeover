@@ -32,7 +32,7 @@ window.W = (() => {
     s.id = id; s.key = norm(s.short); byId.set(id, s); songs.push(s);
   }
   songs.forEach(s => { s.status = 'released'; });
-  // Called again when the full list arrives (full.js). recEra is the era he was in when he recorded it.
+  // Called again when the full list arrives (comp.js). recEra is the era he was in when he recorded it.
   const line = [], people = new Map();
   function index(all) {
     W.all = all; line.length = 0; people.clear(); byId.clear();

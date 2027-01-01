@@ -59,14 +59,14 @@
   const songMap = () => {
     if (mapFor === songTurn) return mapJob; mapFor = songTurn;
     return mapJob = (async () => {
-      const exact = new Map(), loose = new Map();
+      const turn = songTurn, exact = new Map(), loose = new Map();
       const put = (m, k, s) => { if (!k) return; const a = m.get(k); a ? a.includes(s) || a.push(s) : m.set(k, [s]); };
       for (const s of W.all || W.songs) {
         put(exact, tight(s.title), s); for (const v of s.versions || []) put(exact, tight(v.title || ''), s);
         put(loose, tight(s.short || s.title), s); put(loose, (s.key || '').replace(/ /g, ''), s); for (const k of s.keys || []) put(loose, k.replace(/ /g, ''), s);
         if (due()) await breathe();
       }
-      return {exact, loose, turn:songTurn};
+      return {exact, loose, turn};
     })();
   };
   const unnum = s => s.replace(/^\s*(?:\d{1,2}-)?\d{1,3}\s*[.)\-–]\s*|^\s*0\d\s+/, '');

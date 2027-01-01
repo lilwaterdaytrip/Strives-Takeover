@@ -7,6 +7,7 @@ Plain HTML, CSS and JavaScript. Nothing to install or build. Serve the folder wi
 | File | What it does |
 | --- | --- |
 | `data.js` | The song list |
+| `comp.js` | The full song list, built from the personal compilation (not added yet) |
 | `core.js` | Era colours, sleeve art, routing and shared helpers. Change the site name here (`SITE`) and in `index.html` |
 | `pages.js` | Home, eras, people, songs, search |
 | `games.js` | The games |
