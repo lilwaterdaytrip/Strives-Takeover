@@ -51,9 +51,9 @@
   const eraOf = d => (ERA.find(([r]) => r.test(d)) || [,''])[1];
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
   // words in brackets that mean "another version of the same song"
-  const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|tv mix|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
-  const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').trim();
-  const key = t => W.norm(W.short(t.replace(VER,'')).replace(/[.'’]/g,''));
+  const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
+  const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').replace(/([a-z])_([a-z]{1,2})\b/gi,"$1'$2").trim();
+  const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
   const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
 
   async function build(raw) {
@@ -65,7 +65,7 @@
     let n = 0;
     for (const f of main) {
       if (++n % 400 === 0) await rest();
-      const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder;
+      const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || /^0/.test(full) || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder;
       if (!k) continue;
       const have = byKey.get(k) || []; let s = have.find(h => h.era === e) || have[0];
       if (!s) { let id = W.slug(W.short(x.clean)) || 'song-'+n; while (ids.has(id)) id += '-2'; ids.add(id); const sh = W.short(x.clean) || x.clean;

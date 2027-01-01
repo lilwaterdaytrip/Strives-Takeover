@@ -1,4 +1,5 @@
-// My files: reads a music folder on this device and plays it. Files are only ever read; nothing leaves the browser.
+// My files and the site-wide player. Music comes from a folder on this device (only ever read, never sent anywhere)
+// or from the owner's own cloud folder through comp.js. Both are lists of tracks: {id, title, sub, song, load(onProgress)}.
 (() => {
   const ROW = 64, OVER = 10;
   const MIME = {mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg; codecs=opus',weba:'audio/webm',aif:'audio/aiff',aiff:'audio/aiff',caf:'audio/x-caf',wma:'audio/x-ms-wma',ape:'audio/x-ape'};
@@ -15,7 +16,8 @@
     go:'M9 4l8 8-8 8-1.800-1.800L13.400 12 7.200 5.800z',
   };
   const svg = n => `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
-  const num = n => n.toLocaleString('en-US'), songsN = n => num(n) + (n === 1 ? ' song' : ' songs');
+  const num = n => n.toLocaleString('en-US'), songsN = n => num(n) + (n === 1 ? ' song' : ' songs'), slashes = d => d.replaceAll('/', ' / ');
+  const sizeOf = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
 
   /* ---------- keeping the main thread free ---------- */
   const chan = new MessageChannel(); const waiting = [];
@@ -90,8 +92,14 @@
   }
 
   /* ---------- library ---------- */
-  let rootName = '', dir = null, granted = false, tracks = [], order = {name:[], folder:[]}, folders = [], mine = new Map(), bad = [];
-  let view = [], queue = [], q = '', inFolder = '', sort = W.store.get('files.sort', 'name'), busy = '', note = '', job = 0, checked = false, noPicker = false, joined = '';
+  // M is the folder on this computer, C is the owner's comp, L is whichever one the page is showing.
+  const shelf = () => ({tracks:[], order:{name:[], folder:[]}, folders:[], bad:[], view:[], q:'', inFolder:''});
+  const M = shelf(), C = shelf(); let L = M;
+  let rootName = '', dir = null, granted = false, mine = new Map(), sort = W.store.get('files.sort', 'name');
+  let busy = '', note = '', job = 0, checked = false, noPicker = false, joined = '';
+  class Local { constructor(o) { Object.assign(this, o); } get id() { return 'local:' + this.p; } get title() { return this.n; } get sub() { return slashes(this.d) || rootName; } load() { return fileOf(this); } }
+  class Cloud { constructor(o) { Object.assign(this, o); } get title() { return this.n; } get sub() { return slashes(this.d) || 'My comp'; } load(p) { return W.comp.load(this.f, p); } }
+  const same = (a, b) => a === b || (!!a && !!b && a.id === b.id);
   let ui = null; // the page, while it is on screen
   const onchange = new Set();
   try { void window.top.location.href; } catch { noPicker = true; } // pickers are blocked inside another site's frame
@@ -101,46 +109,65 @@
   const tell = () => onchange.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 
   async function rematch() { // the full song list arrived, so names that meant nothing before may match now
-    const turn = ++songTurn, list = tracks; if (!list.length) return;
+    const turn = ++songTurn, list = M.tracks; if (!list.length) return;
     const map = await songMap(), got = new Array(list.length), keys = new Map();
     for (let i = 0; i < list.length; i++) { const t = list[i], m = got[i] = match(t.n, t.d, map); if (t.ok) link(keys, t, m[2]); if (due()) await breathe(); }
-    if (turn !== songTurn || list !== tracks) return; // a newer list or scan does its own matching
+    if (turn !== songTurn || list !== M.tracks) return; // a newer list or scan does its own matching
     for (let i = 0; i < list.length; i++) { list[i].song = got[i][0]; list[i].rank = got[i][1]; if (!(i & 2047) && due()) await breathe(); }
-    if (list !== tracks) return;
+    if (list !== M.tracks) return;
     mine = keys; paintBar(); ui?.rematched(); tell();
   }
-  W.onfull.add(() => { rematch(); });
+  W.onfull.add(() => { rematch(); ui?.source(); });
 
+  const above = (seen, d) => { for (let x = d; x && !seen.has(x); x = x.slice(0, Math.max(0, x.lastIndexOf('/')))) seen.add(x); };
   async function build(paths, files, my) {
     sliceEnd = performance.now() + 6;
     const list = [], seen = new Set(), keys = new Map(), un = new Map(), map = await songMap();
     for (let i = 0; i < paths.length; i++) {
       const p = paths[i], cut = p.lastIndexOf('/'), d = cut < 0 ? '' : p.slice(0, cut), file = p.slice(cut + 1), dot = file.lastIndexOf('.');
       const n = file.slice(0, dot), ext = file.slice(dot + 1).toLowerCase(), [song, rank, hits] = match(n, d, map), k = pad(plain(n)) || n;
-      const t = {p, d, n, ext, song, rank, ok:canPlay[ext], f:files ? files[i] : null, s:plain(n + ' ' + d + ' ' + ext), kn:k + '\u0001' + d, kf:pad(d.toLowerCase()) + '\u0001' + k};
+      const t = new Local({p, d, n, ext, song, rank, ok:!!canPlay[ext], f:files ? files[i] : null, s:plain(n + ' ' + d + ' ' + ext), kn:k + '\u0001' + d, kf:pad(d.toLowerCase()) + '\u0001' + k});
       list.push(t);
-      for (let x = d; x && !seen.has(x); x = x.slice(0, Math.max(0, x.lastIndexOf('/')))) seen.add(x);
+      above(seen, d);
       if (!t.ok) un.set(ext, (un.get(ext) || 0) + 1);
       else link(keys, t, hits);
       if (due()) await breathe();
     }
     const name = await sortBy(list, 'kn'), folder = await sortBy(list, 'kf');
     if (my !== job) return false;
-    tracks = list; order = {name, folder}; mine = keys; bad = [...un];
-    folders = [...seen]; if (folders.length > 1500) folders = folders.filter(f => f.split('/').length < 3);
-    folders.sort();
-    if (inFolder && !folders.includes(inFolder)) inFolder = '';
-    if (cur) { const same = list.find(t => t.p === cur.p); if (same) cur = same; }
-    filter(); tell();
+    mine = keys; M.bad = [...un]; stock(M, list, {name, folder}, seen); tell();
     if (map.turn !== songTurn) rematch();
     return true;
   }
+  function stock(lib, list, order, seen) {
+    lib.tracks = list; lib.order = order;
+    let f = [...seen]; if (f.length > 1500) f = f.filter(x => x.split('/').length < 3);
+    const col = new Intl.Collator('en', {numeric:true}); lib.folders = f.sort(col.compare);
+    if (lib.inFolder && !f.includes(lib.inFolder)) lib.inFolder = '';
+    if (cur && queueOf === lib) { const now = list.find(t => same(t, cur)); if (now) cur = now; }
+    filter(lib);
+  }
 
-  function filter() {
-    const words = plain(q).split(' ').filter(Boolean), all = order[sort], pre = inFolder + '/';
-    view = !words.length && !inFolder ? all : all.filter(t => (!inFolder || t.d === inFolder || t.d.startsWith(pre)) && words.every(w => t.s.includes(w)));
-    if (view.some(t => t.ok)) { queue = view; bag = null; }
-    else if (queue.length && !tracks.includes(queue[0])) { queue = all; bag = null; }
+  let compFrom = null, compBusy = false;
+  async function buildComp() { // the comp's own list already says which song each file is
+    const files = W.comp.files; if (files === compFrom) return; compFrom = files; compBusy = true; ui?.draw();
+    const list = [], seen = new Set(); sliceEnd = performance.now() + 6;
+    for (const f of files) {
+      const dot = f.name.lastIndexOf('.'), n = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '', d = f.dir || '', k = pad(plain(n)) || n;
+      list.push(new Cloud({id:f.id, f, d, n, ext, song:f.song, ok:!!canPlay[ext], s:plain(n + ' ' + d + ' ' + ext), kn:k + '\u0001' + d, kf:pad(d.toLowerCase()) + '\u0001' + k}));
+      above(seen, d); if (due()) await breathe();
+    }
+    const name = await sortBy(list, 'kn'), folder = await sortBy(list, 'kf');
+    if (files !== compFrom) return;
+    compBusy = false; stock(C, list, {name, folder}, seen); ui?.draw();
+  }
+
+  function filter(lib) {
+    const words = plain(lib.q).split(' ').filter(Boolean), all = lib.order[sort], at = lib.inFolder, pre = at + '/';
+    lib.view = !words.length && !at ? all : all.filter(t => (!at || t.d === at || t.d.startsWith(pre)) && words.every(w => t.s.includes(w)));
+    if (queueOf !== lib) return; // what's playing came from somewhere else
+    if (lib.view.some(t => t.ok)) { queue = lib.view; bag = null; }
+    else if (queue.length && !lib.tracks.includes(queue[0])) { queue = all; bag = null; }
   }
 
   const collector = my => {
@@ -153,7 +180,7 @@
   };
 
   async function load(name, walk, remember) { // walk(collector) fills in the paths
-    const my = ++job, first = !tracks.length || name !== rootName || !remember;
+    const my = ++job, first = !M.tracks.length || name !== rootName || !remember;
     rootName = name; note = ''; busy = `Looking through ${name}`; ui?.draw();
     const c = collector(my); sliceEnd = performance.now() + 6;
     try {
@@ -195,7 +222,7 @@
     }
   }, true);
 
-  function reset() { ++job; tracks = []; order = {name:[], folder:[]}; folders = []; mine = new Map(); bad = []; view = []; q = ''; inFolder = ''; joined = ''; busy = note = ''; }
+  function reset() { ++job; Object.assign(M, shelf()); mine = new Map(); joined = ''; busy = note = ''; }
   async function useDir(handle) { reset(); dir = handle; granted = true; checked = true; await forget(); save('dir', handle); return scanDir(handle); }
   function useFiles(list) {
     if (!list.length) return; reset(); dir = null; granted = true; forget();
@@ -242,7 +269,9 @@
   }
 
   /* ---------- player ---------- */
-  let cur = null, url = '', turn = 0, fails = 0, bag = null, bagAt = 0, bar = null, seeking = false, lastTick = 0, told = '';
+  let cur = null, url = '', turn = 0, queue = [], queueOf = null, bag = null, bagAt = 0, bar = null, seeking = false, lastTick = 0;
+  let told = '', err = '', loading = false, wants = false, aheadId = ''; // told: a line in the bar, err: why it failed, wants: play once loaded
+  const heard = new Set(), cache = new Map(), loads = new Map();
   let shuffle = W.store.get('files.shuffle', false), repeat = W.store.get('files.repeat', 'off');
   audio.volume = Math.min(1, Math.max(0, W.store.get('files.volume', 1)));
 
@@ -255,52 +284,81 @@
     return (await h.getFileHandle(name)).getFile();
   }
 
-  async function play(t, auto) {
-    const my = ++turn; cur = t; told = ''; showBar(); paintBar(); ui?.rows();
-    if (!auto) fails = 0;
-    try {
-      if (!t.ok) throw new DOMException('', 'NotSupportedError');
-      const f = await fileOf(t); if (my !== turn) return;
-      const old = url; url = URL.createObjectURL(f); audio.src = url; if (old) URL.revokeObjectURL(old);
-      session(); await audio.play(); fails = 0;
-    } catch (e) { if (my === turn && e.name !== 'AbortError') failed(e.name, auto); }
+  const needed = id => id === cur?.id || id === aheadId;
+  function fetchTrack(t, on) { // one download per track, shared by playing and preloading; three finished ones are kept
+    const id = t.id, had = cache.get(id); if (had) { cache.delete(id); cache.set(id, had); return Promise.resolve(had); }
+    const busy = loads.get(id); if (busy && !busy.dead) { busy.on = on; if (busy.p) on?.(busy.p); return busy.promise; }
+    const e = {on, p:0, dead:false}; loads.set(id, e);
+    return e.promise = (async () => {
+      try {
+        let b = await t.load(p => { if (e.dead || !needed(id)) { e.dead = true; throw new DOMException('', 'AbortError'); } e.p = p; e.on?.(p); }); // throwing stops a download nobody is waiting for
+        if (!b.type && MIME[t.ext]) b = b.slice(0, b.size, MIME[t.ext]);
+        if (needed(id)) { cache.set(id, b); for (const k of cache.keys()) { if (cache.size <= 3) break; if (k !== cur?.id) cache.delete(k); } }
+        return b;
+      } finally { if (loads.get(id) === e) loads.delete(id); }
+    })();
   }
-  function failed(why, auto) {
-    if (why !== 'NotAllowedError' || !audio.src) audio.pause();
-    told = why === 'NotAllowedError' ? (granted ? 'Press play to start' : `Open ${rootName} again to play this`) : why === 'NotFoundError' ? 'This file has moved or been deleted' : `This browser can't play this ${cur.ext} file`;
-    if (why !== 'NotAllowedError' || !granted) { audio.removeAttribute('src'); audio.load(); if (url) { URL.revokeObjectURL(url); url = ''; } }
-    paintBar(); ui?.rows();
-    if (auto && why !== 'NotAllowedError' && ++fails < 5) step(1, true);
+  const changed = () => { ui?.rows(); heard.forEach(fn => { try { fn(cur); } catch (e) { console.error(e); } }); };
+  function unload() { const old = url; url = ''; audio.pause(); if (audio.hasAttribute('src')) { audio.removeAttribute('src'); audio.load(); } if (old) URL.revokeObjectURL(old); }
+  function start() { audio.play().catch(e => { if (e.name === 'NotAllowedError') { told = 'Press play to start'; paintBar(); } }); } // bad files are caught by the error event
+
+  async function play(t) {
+    const my = ++turn; cur = t; told = err = aheadId = ''; loading = false; wants = true; showBar(); paintBar(); changed();
+    if (t.ok === false) return failed('NotSupportedError');
+    const slow = setTimeout(() => { if (my !== turn) return; loading = true; told ||= 'Loading'; unload(); paintBar(); }, 120); // local files are ready sooner than this
+    let b;
+    try { b = await fetchTrack(t, p => { if (my !== turn) return; const now = `Loading ${Math.round(p * 100)}%`; if (now !== told) { told = now; if (loading) bar.sub.textContent = told; } }); }
+    catch (e) { clearTimeout(slow); if (my === turn) failed(e.name); return; }
+    clearTimeout(slow); if (my !== turn) return;
+    loading = false; told = ''; const old = url; url = URL.createObjectURL(b); audio.src = url; if (old) URL.revokeObjectURL(old);
+    session(); if (wants) start(); paintBar(); changed();
+  }
+  function failed(why) {
+    loading = wants = false; told = ''; cache.delete(cur.id);
+    err = why === 'NotSupportedError' ? `This browser can't play this ${cur.ext ? cur.ext + ' ' : ''}file.` : why === 'NotFoundError' ? 'This file has moved or been deleted.' : why === 'NotAllowedError' ? `The browser needs your OK to read ${rootName}.` : cur instanceof Local ? "This file couldn't be read." : navigator.onLine === false ? "You're offline, so this song can't load." : "This song didn't load.";
+    unload(); paintBar(); changed();
   }
   function toggle() {
     if (!cur) return;
-    if (!audio.src) return void play(cur);
-    audio.paused ? audio.play().catch(() => {}) : audio.pause();
+    if (loading) { wants = !wants; playing(); return; }
+    if (!url) return void play(cur);
+    audio.paused ? start() : audio.pause();
+  }
+  const good = t => t.ok !== false;
+  function pick(by, auto) { // what comes next, without going there
+    let list = queue, i;
+    if (shuffle) {
+      if (!bag) { bag = queue.filter(good); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+        const at = bag.findIndex(t => same(t, cur)); if (at >= 0) { const t = bag[at]; bag[at] = bag[0]; bag[0] = t; } bagAt = at >= 0 ? 0 : -1; }
+      else if (!same(bag[bagAt], cur)) { const at = bag.findIndex(t => same(t, cur)); if (at >= 0) { bag.splice(at, 1); if (at <= bagAt) bagAt--; } bag.splice(++bagAt, 0, cur); }
+      list = bag; i = bagAt;
+    } else i = list.findIndex(t => same(t, cur));
+    if (i < 0 && by < 0) i = 0;
+    for (let n = 0; n < list.length; n++) {
+      i += by;
+      if (i >= list.length || i < 0) { if (auto && repeat === 'off') return null; i = (i + list.length) % list.length; }
+      if (good(list[i])) return {t:list[i], i};
+    }
+    return null;
   }
   function step(by, auto) {
     if (!cur) return;
     if (by < 0 && audio.currentTime > 3) { audio.currentTime = 0; return; }
-    const good = t => t.ok;
-    let list = queue;
-    if (shuffle) {
-      if (!bag) { bag = queue.filter(good); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-        const at = bag.indexOf(cur); if (at >= 0) { bag[at] = bag[0]; bag[0] = cur; } bagAt = at >= 0 ? 0 : -1; }
-      else if (bag[bagAt] !== cur) { const at = bag.indexOf(cur); if (at >= 0) { bag.splice(at, 1); if (at <= bagAt) bagAt--; } bag.splice(++bagAt, 0, cur); }
-      list = bag;
-    }
-    let i = shuffle ? bagAt : list.indexOf(cur);
-    if (i < 0 && by < 0) i = 0;
-    for (let n = 0; n < list.length; n++) {
-      i += by;
-      if (i >= list.length || i < 0) { if (auto && repeat === 'off') { paintBar(); return; } i = (i + list.length) % list.length; }
-      if (good(list[i])) { if (shuffle) bagAt = i; if (list[i] === cur && audio.src) { audio.currentTime = 0; audio.play().catch(() => {}); } else play(list[i], auto); return; }
-    }
+    const n = pick(by, auto); if (!n) return paintBar();
+    if (shuffle) bagAt = n.i;
+    if (same(n.t, cur) && url) { audio.currentTime = 0; start(); } else play(n.t);
   }
+  function ahead() { // five seconds in, get the next one ready
+    if (aheadId || audio.currentTime < 5 || repeat === 'one' || !url) return;
+    const n = pick(1, true); aheadId = n && !same(n.t, cur) ? n.t.id : 'none';
+    if (aheadId !== 'none') fetchTrack(n.t).catch(() => {});
+  }
+  function playFrom(lib, t) { if (queueOf !== lib || queue !== lib.view) { queueOf = lib; queue = lib.view; bag = null; } play(t); }
 
   const ms = navigator.mediaSession;
   function session() {
     if (!ms || !window.MediaMetadata) return;
-    ms.metadata = new MediaMetadata({title:cur.n, artist:cur.song ? 'Juice WRLD' : cur.d.split('/').pop() || rootName, album:cur.song?.project?.name || rootName});
+    ms.metadata = new MediaMetadata({title:cur.title, artist:cur.song ? 'Juice WRLD' : cur.sub || '', album:cur.song?.project?.name || cur.sub || ''});
   }
   function where() { try { if (isFinite(audio.duration) && audio.duration > 0) ms?.setPositionState?.({duration:audio.duration, position:Math.min(audio.currentTime, audio.duration), playbackRate:1}); } catch {} }
   function handlers() {
@@ -313,15 +371,16 @@
     if (bar) return;
     const el = document.getElementById('player'), b = (k, label) => `<button type="button" class="f-ib f-${k}" data-do="${k}" aria-label="${label}">${svg(k)}</button>`;
     el.className = 'f-bar'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Music player');
-    el.innerHTML = `<div class="f-now"><span class="f-tile"></span><span class="f-txt"><a class="f-name"></a><small class="f-sub" role="status"></small></span></div>
+    el.innerHTML = `<div class="f-now"><span class="f-tile"></span><span class="f-txt"><a class="f-name"></a><small class="f-sub"></small></span></div>
       <div class="f-keys">${b('prev','Previous')}${b('play','Play')}${b('next','Next')}</div>
       <div class="f-seek">${b('shuffle','Shuffle')}<span class="f-t0">0:00</span><input type="range" class="f-range" min="0" max="1" step="1" value="0" aria-label="Seek" disabled><span class="f-t1">0:00</span>${b('repeat','Repeat')}</div>
+      <div class="f-fail"><span role="status"></span><button type="button" class="btn" data-do="again">Try again</button></div>
       <label class="f-vol">${svg('vol')}<input type="range" class="f-range" min="0" max="100" step="1" aria-label="Volume"></label>`;
     const $ = s => el.querySelector(s);
-    bar = {el, tile:$('.f-tile'), name:$('.f-name'), sub:$('.f-sub'), play:$('.f-play'), shuffle:$('.f-shuffle'), repeat:$('.f-repeat'), seek:$('.f-seek input'), t0:$('.f-t0'), t1:$('.f-t1'), vol:$('.f-vol input')};
+    bar = {el, tile:$('.f-tile'), name:$('.f-name'), sub:$('.f-sub'), play:$('.f-play'), shuffle:$('.f-shuffle'), repeat:$('.f-repeat'), seek:$('.f-seek input'), t0:$('.f-t0'), t1:$('.f-t1'), vol:$('.f-vol input'), fail:$('.f-fail span'), again:$('.f-fail button')};
     el.addEventListener('click', e => {
       const k = e.target.closest('[data-do]')?.dataset.do;
-      if (k === 'play') toggle(); else if (k === 'prev') step(-1); else if (k === 'next') step(1);
+      if (k === 'play') toggle(); else if (k === 'prev') step(-1); else if (k === 'next') step(1); else if (k === 'again') play(cur);
       else if (k === 'shuffle') { shuffle = !shuffle; bag = null; W.store.set('files.shuffle', shuffle); modes(); }
       else if (k === 'repeat') { repeat = {off:'all', all:'one', one:'off'}[repeat] || 'off'; W.store.set('files.repeat', repeat); modes(); }
     });
@@ -339,15 +398,16 @@
   }
   function paintBar() {
     if (!bar || !cur) return;
-    bar.name.textContent = cur.n; bar.name.title = cur.n;
+    bar.name.textContent = bar.name.title = cur.title;
     cur.song ? bar.name.href = '#song-' + cur.song.id : bar.name.removeAttribute('href');
-    bar.sub.textContent = told || cur.d.replaceAll('/', ' / ') || rootName;
+    bar.sub.textContent = told || cur.sub || '';
+    bar.el.classList.toggle('f-bad', !!err); if (bar.fail.textContent !== err) bar.fail.textContent = err; bar.again.hidden = cur.ok === false;
     bar.tile.innerHTML = cur.song ? W.sleeve(cur.song) : svg('note');
     playing();
   }
   function playing() {
     if (!bar) return;
-    bar.play.innerHTML = svg(audio.paused ? 'play' : 'pause'); bar.play.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
+    const on = loading ? wants : !audio.paused; if (bar.on !== on) { bar.on = on; bar.play.innerHTML = svg(on ? 'pause' : 'play'); bar.play.setAttribute('aria-label', on ? 'Pause' : 'Play'); }
     if (ms) ms.playbackState = audio.paused ? 'paused' : 'playing';
   }
   function tick(force) {
@@ -355,21 +415,33 @@
     bar.seek.value = audio.currentTime; fill(bar.seek); bar.t0.textContent = W.time(audio.currentTime) || '0:00';
     bar.seek.setAttribute('aria-valuetext', bar.t0.textContent);
   }
-  audio.addEventListener('timeupdate', tick);
+  audio.addEventListener('timeupdate', () => { ahead(); tick(); });
+  audio.addEventListener('error', () => { if (url) failed('NotSupportedError'); });
   audio.addEventListener('seeked', () => { tick(true); where(); });
   audio.addEventListener('durationchange', () => { const d = audio.duration, ok = isFinite(d) && d > 0; bar.seek.disabled = !ok; bar.seek.max = ok ? Math.ceil(d) : 1; bar.t1.textContent = ok ? W.time(d) || '0:00' : '0:00'; tick(true); where(); });
   audio.addEventListener('emptied', () => tick(true));
-  for (const e of ['play', 'pause']) audio.addEventListener(e, () => { if (e === 'play' && told) { told = ''; paintBar(); } playing(); ui?.rows(); });
-  audio.addEventListener('ended', () => { if (repeat === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); } else step(1, true); });
+  for (const e of ['play', 'pause']) audio.addEventListener(e, () => { if (e === 'play' && told) { told = ''; paintBar(); } playing(); changed(); });
+  audio.addEventListener('ended', () => { if (repeat === 'one') { audio.currentTime = 0; start(); } else step(1, true); });
   document.addEventListener('keydown', e => {
     if (e.key !== ' ' || !cur || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.target.closest?.('input:not([type=range]),select,textarea,button,summary,[contenteditable],[role=button]')) return;
     e.preventDefault(); if (!e.repeat) toggle();
   });
 
+  const saves = new Map(); // id -> what its Save button says
+  async function keepFile(t) {
+    if (/%$/.test(saves.get(t.id))) return; const say = m => { if (saves.get(t.id) !== m) { m ? saves.set(t.id, m) : saves.delete(t.id); ui?.rows(); } };
+    say('0%');
+    try { const u = URL.createObjectURL(await t.load(p => say(Math.round(p * 100) + '%'))), a = document.createElement('a'); a.href = u; a.download = t.f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); say(''); }
+    catch { say('Try again'); }
+  }
+
   /* ---------- page ---------- */
   function render(root) {
-    root.innerHTML = `<div class="f-head"><h1>My files</h1><p>Play the music already on this device. Files are only read, never changed, and nothing is uploaded or sent anywhere.</p>
+    root.innerHTML = `<div class="f-head"><h1>My files</h1>
+      <div class="f-src" role="group" aria-label="Where the music comes from" hidden><button type="button" class="btn alt" data-src="comp">My comp</button><button type="button" class="btn alt" data-src="mine">This computer</button></div>
+      <p class="f-about"></p>
+      <a class="btn alt f-connect" href="#connect" hidden>Connect my comp</a>
       <div class="acts f-acts"><button type="button" class="btn f-open"></button><button type="button" class="btn alt f-pick">Choose another folder</button><button type="button" class="btn alt f-forget">Forget this folder</button></div>
       <p class="f-hint"></p><p class="f-status" role="status"></p></div>
       <input type="file" class="f-input" multiple hidden aria-label="Music folder">
@@ -382,79 +454,94 @@
 
     function makeRow() {
       const el = document.createElement('div'); el.className = 'f-row'; el.setAttribute('role', 'listitem');
-      el.innerHTML = `<button type="button" class="f-hit"><span class="f-tile"></span><span class="f-txt"><b></b><small></small></span></button><span class="f-ext"></span><a class="f-link"><span>Song page</span>${svg('go')}</a>`;
-      const [hit, ext, link] = el.children;
-      return {el, hit, ext, link, tile:hit.firstChild, name:hit.querySelector('b'), sub:hit.querySelector('small'), i:-1, t:null, song:undefined};
+      el.innerHTML = `<button type="button" class="f-hit"><span class="f-tile"></span><span class="f-txt"><b></b><small></small></span></button><span class="f-ext"></span><button type="button" class="f-save" hidden></button><a class="f-link"><span>Song page</span>${svg('go')}</a>`;
+      const [hit, ext, save, link] = el.children;
+      return {el, hit, ext, save, link, saved:'', tile:hit.firstChild, name:hit.querySelector('b'), sub:hit.querySelector('small'), i:-1, t:null, song:undefined};
     }
     function put(r, i) {
-      const t = view[i], el = r.el;
+      const t = L.view[i], el = r.el;
       if (r.i !== i) { if (el.contains(document.activeElement)) document.activeElement.blur(); if (r.i < 0) el.style.display = ''; el.style.transform = `translateY(${i * ROW}px)`; el.setAttribute('aria-posinset', i + 1); r.i = i; }
       if (r.t !== t) {
-        r.t = t; r.name.textContent = t.n; r.sub.textContent = t.ok ? t.d.replaceAll('/', ' / ') || rootName : `This browser can't play ${t.ext} files`; r.ext.textContent = t.ext;
+        r.t = t; const keep = !t.ok && t instanceof Cloud;
+        r.name.textContent = t.n; r.sub.textContent = t.ok ? t.sub : keep ? sizeOf(t.f.size) + ' in ' + t.sub : `This browser can't play ${t.ext} files`;
+        r.save.hidden = !keep; if (keep) { r.save.setAttribute('aria-label', 'Save ' + t.f.name); r.hit.setAttribute('aria-disabled', 'true'); } else r.hit.removeAttribute('aria-disabled'); r.ext.textContent = t.ext;
         el.classList.toggle('f-off', !t.ok);
         if (r.song !== t.song) { r.song = t.song; r.tile.innerHTML = t.song ? W.sleeve(t.song) : svg('note'); r.link.hidden = !t.song; if (t.song) { r.link.href = '#song-' + t.song.id; r.link.setAttribute('aria-label', 'Song page for ' + t.song.title); } }
       }
-      const on = t === cur; if (r.on !== on) { r.on = on; el.classList.toggle('f-cur', on); on ? r.hit.setAttribute('aria-current', 'true') : r.hit.removeAttribute('aria-current'); }
+      if (!r.save.hidden) { const now = saves.get(t.id) || 'Save'; if (r.saved !== now) r.save.textContent = r.saved = now; }
+      const on = same(t, cur); if (r.on !== on) { r.on = on; el.classList.toggle('f-cur', on); on ? r.hit.setAttribute('aria-current', 'true') : r.hit.removeAttribute('aria-current'); }
     }
     function rows() {
       frame = 0; if (!alive) return;
-      const top = -list.getBoundingClientRect().top, h = innerHeight, need = Math.min(view.length, Math.ceil(h / ROW) + 1 + OVER * 2);
+      const top = -list.getBoundingClientRect().top, h = innerHeight, need = Math.min(L.view.length, Math.ceil(h / ROW) + 1 + OVER * 2);
       if (need > pool.length) { const f = document.createDocumentFragment(); while (pool.length < need) { const r = makeRow(); r.el.style.display = 'none'; pool.push(r); f.append(r.el); } for (const r of pool) { r.i = -1; r.el.style.display = 'none'; } list.append(f); }
-      const a = Math.max(0, Math.min(Math.floor(top / ROW) - OVER, view.length - pool.length)), z = Math.min(view.length, a + pool.length), seen = Math.max(0, Math.ceil(top / ROW));
+      const a = Math.max(0, Math.min(Math.floor(top / ROW) - OVER, L.view.length - pool.length)), z = Math.min(L.view.length, a + pool.length), seen = Math.max(0, Math.ceil(top / ROW));
       const tab = cursor >= a && cursor < z ? cursor : Math.min(seen, z - 1);
       for (const r of pool) if (r.i >= 0 && (r.i < a || r.i >= z) && z - a < pool.length) { r.i = -1; r.el.style.display = 'none'; }
-      for (let i = a; i < z; i++) { const r = pool[i % pool.length]; put(r, i); const ti = i === tab ? 0 : -1; if (r.ti !== ti) { r.ti = ti; r.hit.tabIndex = r.link.tabIndex = ti; } }
+      for (let i = a; i < z; i++) { const r = pool[i % pool.length]; put(r, i); const ti = i === tab ? 0 : -1; if (r.ti !== ti) { r.ti = ti; r.hit.tabIndex = r.save.tabIndex = r.link.tabIndex = ti; } }
     }
     const ask = () => { if (!frame) frame = requestAnimationFrame(rows); };
 
     function status() {
-      $('.f-status').textContent = busy || note;
+      const comp = L === C, on = !!W.comp?.connected;
+      $('.f-src').hidden = !on; $('.f-connect').hidden = on || !W.comp || hoping;
+      for (const b of root.querySelectorAll('[data-src]')) b.setAttribute('aria-pressed', (b.dataset.src === 'comp') === comp);
+      $('.f-about').textContent = comp ? 'Plays from your own cloud folder. Songs are unlocked in this browser, and nothing in the folder is changed.' : 'Play the music already on this device. Files are only read, never changed, and nothing is uploaded or sent anywhere.';
+      $('.f-acts').hidden = comp; search.placeholder = comp ? 'Search your comp' : 'Search your files';
+      $('.f-status').textContent = comp ? (compBusy && !C.tracks.length ? 'Sorting your comp' : '') : busy || note;
+      if (comp) { $('.f-hint').hidden = true; return; }
       const waitingOk = dir && !granted;
-      openB.hidden = !!busy || (!waitingOk && tracks.length > 0 && !note);
+      openB.hidden = !!busy || (!waitingOk && L.tracks.length > 0 && !note);
       openB.textContent = waitingOk || (dir && note) ? 'Open ' + rootName : 'Choose your music folder';
-      $('.f-pick').hidden = !!busy || !(dir || tracks.length) || (!dir && !openB.hidden); $('.f-forget').hidden = !dir || !!busy;
+      $('.f-pick').hidden = !!busy || !(dir || L.tracks.length) || (!dir && !openB.hidden); $('.f-forget').hidden = !dir || !!busy;
       const hint = $('.f-hint');
-      hint.textContent = busy || !ready ? '' : waitingOk ? `The browser asks once per visit before it lets this page read ${rootName}.` : tracks.length && !dir ? "This browser can't remember the folder, so you'll choose it again next visit." : tracks.length || dir ? '' : noPicker ? 'Or drop the folder here. The browser may call this an upload, but the files stay on this device.' : 'Or drop the folder here. You only have to choose it once.';
+      hint.textContent = busy || !ready ? '' : waitingOk ? `The browser asks once per visit before it lets this page read ${rootName}.` : L.tracks.length && !dir ? "This browser can't remember the folder, so you'll choose it again next visit." : L.tracks.length || dir ? '' : noPicker ? 'Or drop the folder here. The browser may call this an upload, but the files stay on this device.' : 'Or drop the folder here. You only have to choose it once.';
       hint.hidden = !hint.textContent;
     }
     function draw() {
-      status(); tools.hidden = !tracks.length; list.style.height = view.length * ROW + 'px'; list.hidden = !view.length;
-      if (shownFolders !== folders) {
-        shownFolders = folders; const f = document.createDocumentFragment(); f.append(new Option('All folders', ''));
-        for (const d of folders) f.append(new Option(d.replaceAll('/', ' / '), d)); folderSel.replaceChildren(f);
+      status(); tools.hidden = !L.tracks.length; list.style.height = L.view.length * ROW + 'px'; list.hidden = !L.view.length;
+      if (shownFolders !== L.folders) {
+        shownFolders = L.folders; const f = document.createDocumentFragment(); f.append(new Option('All folders', ''));
+        for (const d of L.folders) f.append(new Option(d.replaceAll('/', ' / '), d)); folderSel.replaceChildren(f);
       }
-      folderSel.value = inFolder; sortSel.value = sort; if (document.activeElement !== search) search.value = q;
-      const n = bad.reduce((a, b) => a + b[1], 0);
-      $('.f-count').textContent = !tracks.length ? '' : (view.length === tracks.length ? songsN(tracks.length) : `${num(view.length)} of ${songsN(tracks.length)}`) + (n ? `. ${num(n)} can't play in this browser (${bad.map(b => b[0]).join(', ')}).` : '');
-      const empty = ready && !busy && !view.length && (tracks.length || ((rootName && granted) && !note));
+      folderSel.value = L.inFolder; sortSel.value = sort; if (document.activeElement !== search) search.value = L.q;
+      const n = L.bad.reduce((a, b) => a + b[1], 0);
+      const many = n => L === C ? num(n) + (n === 1 ? ' file' : ' files') : songsN(n);
+      $('.f-count').textContent = !L.tracks.length ? '' : (L.view.length === L.tracks.length ? many(L.tracks.length) : `${num(L.view.length)} of ${many(L.tracks.length)}`) + (n ? `. ${num(n)} can't play in this browser (${L.bad.map(b => b[0]).join(', ')}).` : '');
+      const empty = !L.view.length && (L === C ? !compBusy : ready && !busy && (L.tracks.length || (rootName && granted && !note)));
       none.hidden = !empty;
       if (empty) {
-        none.firstChild.textContent = tracks.length ? 'Nothing matches' : `No music in ${rootName}`;
-        none.lastChild.textContent = tracks.length ? `No file${inFolder ? ' in ' + inFolder.replaceAll('/', ' / ') : ''} has ${q.trim() ? `"${q.trim()}" in its name` : 'a name to show'}. Try fewer words${inFolder ? ' or all folders' : ''}.` : 'This looks for mp3, m4a, wav, flac and ogg files, in every folder inside. Choose a folder that has some.';
+        none.firstChild.textContent = L.tracks.length ? 'Nothing matches' : L === C ? 'Your comp is empty' : `No music in ${rootName}`;
+        none.lastChild.textContent = L.tracks.length ? `No file${L.inFolder ? ' in ' + L.inFolder.replaceAll('/', ' / ') : ''} has ${L.q.trim() ? `"${L.q.trim()}" in its name` : 'a name to show'}. Try fewer words${L.inFolder ? ' or all folders' : ''}.` : L === C ? 'Add files to the folder in Filen and they will show up here.' : 'This looks for mp3, m4a, wav, flac and ogg files, in every folder inside. Choose a folder that has some.';
       }
-      for (const r of pool) { if (r.i >= view.length) { r.i = -1; r.el.style.display = 'none'; } }
-      for (const r of pool) r.el.setAttribute('aria-setsize', view.length);
+      for (const r of pool) { if (r.i >= L.view.length) { r.i = -1; r.el.style.display = 'none'; } }
+      for (const r of pool) r.el.setAttribute('aria-setsize', L.view.length);
       rows();
     }
-    function refilter() { cursor = 0; filter(); const top = list.getBoundingClientRect().top, under = tools.getBoundingClientRect().bottom; if (top < 0 && !list.hidden) scrollBy(0, top - under - 40); draw(); }
+    function refilter() { cursor = 0; filter(L); const top = list.getBoundingClientRect().top, under = tools.getBoundingClientRect().bottom; if (top < 0 && !list.hidden) scrollBy(0, top - under - 40); draw(); }
 
     let typing = 0;
-    search.addEventListener('input', () => { q = search.value; if (!typing) typing = requestAnimationFrame(() => { typing = 0; if (alive) refilter(); }); });
-    folderSel.addEventListener('change', () => { inFolder = folderSel.value; refilter(); });
+    search.addEventListener('input', () => { L.q = search.value; if (!typing) typing = requestAnimationFrame(() => { typing = 0; if (alive) refilter(); }); });
+    folderSel.addEventListener('change', () => { L.inFolder = folderSel.value; refilter(); });
     sortSel.addEventListener('change', () => { sort = sortSel.value; W.store.set('files.sort', sort); refilter(); });
     openB.addEventListener('click', async () => {
       if (dir && (!granted || note)) { const had = checked; if (await allowed()) { if (had) scanDir(dir); } else { note = `The browser didn't allow ${rootName} to be read. Open it again and choose Allow.`; draw(); } }
       else choose(input);
     });
     $('.f-pick').addEventListener('click', () => choose(input));
-    $('.f-forget').addEventListener('click', async () => { reset(); dir = null; granted = false; rootName = ''; await forget(); queue = []; bag = null; tell(); draw(); });
+    $('.f-forget').addEventListener('click', async () => { reset(); dir = null; granted = false; rootName = ''; await forget(); if (queueOf === M) { queue = []; bag = null; } tell(); draw(); });
     input.addEventListener('change', () => { const files = [...input.files]; input.value = ''; useFiles(files); });
     const rowOf = e => { const el = e.target.closest('.f-row'); return el && pool.find(r => r.el === el); };
-    list.addEventListener('click', e => { const r = e.target.closest('.f-hit') && rowOf(e); if (!r) return; cursor = r.i; r.t === cur && audio.src ? toggle() : play(r.t); });
+    list.addEventListener('click', e => {
+      const r = rowOf(e); if (!r) return; cursor = r.i;
+      if (e.target.closest('.f-save')) keepFile(r.t);
+      else if (e.target.closest('.f-hit') && (r.t.ok || L === M)) same(r.t, cur) && (url || loading) ? toggle() : playFrom(L, r.t);
+    });
+    $('.f-src').addEventListener('click', e => { const to = e.target.closest('[data-src]')?.dataset.src; if (to) { W.store.set('files.src', to); source(true); } });
     list.addEventListener('focusin', e => { const r = rowOf(e); if (r) cursor = r.i; });
     list.addEventListener('keydown', e => {
       const by = {ArrowDown:1, ArrowUp:-1}[e.key], r = by && rowOf(e); if (!r) return; e.preventDefault();
-      const i = r.i + by; if (i < 0 || i >= view.length) return; cursor = i;
+      const i = r.i + by; if (i < 0 || i >= L.view.length) return; cursor = i;
       const y = list.getBoundingClientRect().top + i * ROW, lo = tools.getBoundingClientRect().bottom > 0 ? Math.max(tools.getBoundingClientRect().bottom, 110) : 110, hi = innerHeight - (bar ? bar.el.offsetHeight : 0) - ROW;
       if (y < lo) scrollBy(0, y - lo); else if (y > hi) scrollBy(0, y - hi);
       rows(); pool[i % pool.length].hit.focus({preventScroll:true});
@@ -465,13 +552,21 @@
       const items = [...e.dataTransfer.items].filter(i => i.kind === 'file'), loose = [...e.dataTransfer.files];
       const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean); // both must be read before the first await
       const h = items.length === 1 && items[0].getAsFileSystemHandle ? items[0].getAsFileSystemHandle().catch(() => null) : null;
+      W.store.set('files.src', 'mine'); source();
       const got = await h; if (got?.kind === 'directory') return useDir(got);
       entries.length ? useEntries(entries) : useFiles(loose);
     };
     const size = () => { root.style.setProperty('--f-top', document.querySelector('header').offsetHeight + 'px'); ask(); };
     addEventListener('scroll', ask, {passive:true}); addEventListener('resize', size, {passive:true});
     document.addEventListener('dragover', over); document.addEventListener('drop', drop);
-    ui = {draw, status, rows:ask, rematched() { for (const r of pool) r.t = null; ask(); }}; size(); draw(); openB.hidden = !tracks.length || openB.hidden;
+    let hoping = false; // he connected before, so wait a moment for it instead of flashing the connect button
+    function source(jump) {
+      const on = !!W.comp?.connected, was = L; if (on) { hoping = false; W.store.set('files.comp', true); }
+      L = on && W.store.get('files.src', 'comp') === 'comp' ? C : M; if (was !== L) { cursor = 0; filter(L); if (document.activeElement === search) search.blur(); if (jump) scrollTo(0, 0); }
+      draw(); if (L === C) buildComp();
+    }
+    if (W.comp && !W.comp.connected && W.store.get('files.comp', false)) { hoping = true; setTimeout(() => { if (hoping) { hoping = false; W.store.set('files.comp', false); if (alive) draw(); } }, 2500); }
+    ui = {draw, status, source, rows:ask, rematched() { for (const r of pool) r.t = null; ask(); }}; size(); source(); openB.hidden = !L.tracks.length || openB.hidden;
     boot().then(() => { if (!alive) return; ready = true; draw(); if (dir && granted && !checked) { checked = true; scanDir(dir); } });
     const own = ui;
     return () => { alive = false; if (ui === own) ui = null; cancelAnimationFrame(frame); cancelAnimationFrame(typing); removeEventListener('scroll', ask); removeEventListener('resize', size); document.removeEventListener('dragover', over); document.removeEventListener('drop', drop); root.style.removeProperty('--f-top'); };
@@ -480,8 +575,12 @@
   W.page('files', {title:'My files', render});
   W.files = {
     has: song => mine.has(song.id),
-    playSong(song) { const a = mine.get(song.id); if (!a) return false; play(a.reduce((x, y) => y.rank < x.rank ? y : x)); return true; },
+    playSong(song) { const a = mine.get(song.id); if (!a) return false; playFrom(M, a.reduce((x, y) => y.rank < x.rank ? y : x)); return true; },
     onchange,
+  };
+  W.player = {
+    play(tracks, index = 0) { const t = tracks[index]; if (!t) return; queue = tracks; queueOf = null; bag = null; if (same(t, cur) && url) { cur = t; paintBar(); if (audio.paused) start(); } else play(t); },
+    current: () => cur, onchange:heard,
   };
   (window.requestIdleCallback || (f => setTimeout(f, 300)))(boot); // so song pages know about his files without opening this page
 })();
