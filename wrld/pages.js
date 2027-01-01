@@ -4,18 +4,21 @@
   const years = n => { const y = Math.floor(n/365), m = Math.round((n%365)/30.4); return [y && `${y} year${y>1?'s':''}`, m && `${m} month${m>1?'s':''}`].filter(Boolean).join(', ') || `${n} day${n===1?'':'s'}`; };
   const day = d => Date.UTC(+d.slice(0,4), d.slice(4,6)-1, +d.slice(6,8)) / 864e5;
   const waited = s => s.rec.length === 8 && s.rel.length === 8 && s.rel >= s.rec ? day(s.rel) - day(s.rec) : null;
-  const relAfter = s => s.rel > '20191208';
+  const isOut = s => s.status === 'released';
+  const LABEL = {released:'Released', leaked:'Leaked', unsurfaced:'Not surfaced', misc:'Other', session:'Studio session'};
+  const full = () => W.all.length > W.songs.length, accent = s => full() ? !isOut(s) : s.rel > '20191208';
 
   // ---- Home: his whole recorded life as one waveform ----
-  let at = null; // remembered between visits to the page
-  W.page('home', {render(root) {
+  let pick = null; // remembered between visits to the page
+  W.page('home', {grows:true, render(root) {
+    let at;
     const L = W.line, md = W.today().slice(4);
-    if (at == null) { const hit = L.findIndex(s => s.rec.slice(4) === md); at = hit >= 0 ? hit : L.findIndex(s => s.id === 'lean-wit-me'); }
+    if (pick) at = Math.max(0, L.indexOf(pick)); else { const hit = L.findIndex(s => s.rec.slice(4) === md); at = hit >= 0 ? hit : L.findIndex(s => s.id === 'lean-wit-me'); }
     root.innerHTML = `<section class="tape">
       <div class="now"><a id="t-art" tabindex="-1" aria-hidden="true"></a><div><h1 id="t-title"></h1><p id="t-meta"></p><p id="t-era"></p>
-      <div class="acts"><a class="btn" id="t-open">Open song</a><button class="btn alt" id="t-any" type="button">Random song</button></div></div></div>
+      <div class="acts"><a class="btn" id="t-open">Open song</a><button class="btn alt" id="t-any" type="button">Random song</button><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></div></div>
       <div class="wave" id="wave" role="slider" tabindex="0" aria-label="Songs in the order he recorded them" aria-valuemin="1" aria-valuemax="${L.length}"><canvas id="wave-c"></canvas><i id="head"></i></div>
-      <p class="key">${L.length} official songs in the order he recorded them. Taller means longer, and the accent colour means it came out after he passed. Drag across.</p>
+      <p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller means longer, and the accent colour means ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across. <b id="full-note">${W.full?.note() || ''}</b></p>
     </section>
     <div class="two">
       <section id="day"></section>
@@ -24,23 +27,23 @@
     const $ = id => root.querySelector('#'+id), wave = $('wave'), cv = $('wave-c'), cx = cv.getContext('2d'), head = $('head');
     let w = 0, h = 0, drawn = '';
     function draw() { // full redraw only when size or colour changes
-      const e = era(L[at].recEra), key = w+'x'+h+e.code; if (key === drawn || !w) return; drawn = key;
-      const dpr = Math.min(devicePixelRatio||1, 2), ph = h - 26, step = w / L.length, bw = Math.max(1, step*.62);
+      const e = era(L[at].recEra), key = w+'x'+h+e.code+L.length; if (key === drawn || !w) return; drawn = key;
+      const dpr = Math.min(devicePixelRatio||1, 2), ph = h - 26, k = Math.max(1, Math.ceil(2.6*L.length/w)), step = w / L.length, bw = Math.max(1, step*k*.62);
       if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
       cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,w,h);
       cx.font = '600 14px Onest, sans-serif'; let y = '', lastX = -99;
-      L.forEach((s,i) => { const x = i*step, bh = Math.max(6, (s.len-10)/335*ph);
-        cx.fillStyle = relAfter(s) ? e.hot : e.ink; cx.globalAlpha = s.recEra === e.code ? 1 : .58;
+      for (let i = 0; i < L.length; i += k) { const g = L.slice(i, i+k), s = g[0], x = i*step, len = Math.max(...g.map(o => o.len)), bh = Math.max(6, Math.min(1, (len-10)/335)*ph);
+        cx.fillStyle = g.filter(accent).length*2 > g.length ? e.hot : e.ink; cx.globalAlpha = s.recEra === e.code ? 1 : .58;
         cx.fillRect(x, (ph-bh)/2, bw, bh);
         const yr = s.rec.slice(0,4); if (yr !== y) { y = yr; if (x - lastX > 38) { cx.globalAlpha = 1; cx.fillStyle = e.ink; cx.fillText(yr, Math.min(x, w-34), h-5); lastX = x; } }
-      }); cx.globalAlpha = 1;
+      } cx.globalAlpha = 1;
     }
     function show(i) {
-      at = Math.max(0, Math.min(L.length-1, i)); const s = L[at], e = era(s.recEra);
+      at = Math.max(0, Math.min(L.length-1, i)); const s = pick = L[at], e = era(s.recEra);
       paint(s.recEra); draw(); head.style.transform = `translateX(${(at+.31)*w/L.length}px)`;
       $('t-title').textContent = s.short; $('t-art').innerHTML = sleeve(s); $('t-art').href = $('t-open').href = '#song-'+s.id;
       $('t-meta').textContent = `Recorded ${date(s.rec)}${s.prod.length ? ', produced by ' + s.prod.slice(0,3).join(', ') : ''}`;
-      $('t-era').textContent = `${e.name} era, ${s.rel ? 'released ' + date(s.rel) : 'release date unknown'}`;
+      $('t-era').textContent = `${e.name} era, ${status(s)}`;
       wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${date(s.rec)}`);
     }
     let raf = 0, px = 0, box = null;
@@ -49,62 +52,86 @@
     wave.onpointermove = ev => { if (box && ev.buttons) move(ev.clientX); };
     wave.onpointerup = wave.onpointercancel = () => { box = box && {left:box.left,width:box.width}; };
     wave.onkeydown = ev => { const k = {ArrowRight:1,ArrowLeft:-1,ArrowUp:1,ArrowDown:-1,PageUp:10,PageDown:-10,Home:-999,End:999}[ev.key]; if (k) { ev.preventDefault(); show(at+k); } };
+    $('t-prev').onclick = () => show(at-1); $('t-next').onclick = () => show(at+1);
     $('t-any').onclick = () => show(Math.floor(Math.random()*L.length));
     const ro = new ResizeObserver(() => { w = wave.clientWidth; h = wave.clientHeight; show(at); }); ro.observe(wave);
     document.fonts?.ready.then(() => { drawn = ''; if (root.contains(wave)) draw(); });
 
     // On this day, or the closest day that has something
-    const ev = []; for (const s of W.songs) { if (s.rec.length===8) ev.push([s.rec,'Recorded',s]); if (s.rel.length===8) ev.push([s.rel,'Released',s]); }
+    const ev = []; for (const s of W.all) { if (s.rec.length===8) ev.push([s.rec,'Recorded',s]); if (s.rel.length===8) ev.push([s.rel,'Released',s]); else if (s.sur?.length===8) ev.push([s.sur,'Leaked',s]); }
     const doy = m => day('2024'+m), gap = m => (doy(m) - doy(md) + 366) % 366;
     let best = 999; for (const [d] of ev) best = Math.min(best, gap(d.slice(4)));
     const hits = ev.filter(([d]) => gap(d.slice(4)) === best), dd = hits[0][0].slice(4);
-    $('day').innerHTML = `<h2>${best ? 'Next up, ' : 'On this day, '}${W.MON[dd.slice(0,2)-1]} ${+dd.slice(2)}</h2><p class="sub">${best ? 'Nothing official is dated today, so here is the next date with something.' : 'What he was doing on today’s date.'}</p>` + hits.slice(0,6).map(([d,k,s]) => row(s, `${k} ${d.slice(0,4)}`)).join('');
+    $('day').innerHTML = `<h2>${best ? 'Next up, ' : 'On this day, '}${W.MON[dd.slice(0,2)-1]} ${+dd.slice(2)}</h2><p class="sub">${best ? 'Nothing is dated today, so here is the next date with something.' : 'What he was doing on today’s date.'}</p>` + hits.slice(0,8).map(([d,k,s]) => row(s, `${k} ${d.slice(0,4)}`)).join('');
     $('vault').innerHTML = W.songs.filter(s => waited(s) != null).sort((a,b) => waited(b)-waited(a)).slice(0,6).map(s => row(s, years(waited(s)))).join('');
     return () => { ro.disconnect(); cancelAnimationFrame(raf); };
   }});
 
+  const status = s => isOut(s) ? (s.rel ? 'released ' + date(s.rel) : 'released') : s.status === 'leaked' ? (s.sur ? 'unreleased, leaked ' + date(s.sur) : 'unreleased, leaked') : s.status === 'unsurfaced' ? 'unreleased, never surfaced' : 'not an official release';
+  const NONE = {leaked:{name:'Unreleased, leaked'}, unsurfaced:{name:'Unreleased, never surfaced'}, misc:{name:'Everything else'}};
+
+  // ---- Songs: every one, only the rows on screen exist ----
+  const ROW = 64, sf = W.store.get('songs', {q:'', st:'', era:'', by:'rec'});
+  W.page('songs', {grows:true, title:'Songs', render(root) {
+    paint('GBGR'); const opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
+    root.innerHTML = `<div class="sh"><h1>Songs</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Find a song or producer" aria-label="Find a song or producer" value="${esc(sf.q)}"><select class="field" id="s-st" aria-label="Status">${[['','Released and unreleased'],['released','Released'],['un','Unreleased'],['leaked','Leaked'],['unsurfaced','Never surfaced']].map(o => opt(o[0],o[1],sf.st)).join('')}</select><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[['rec','Recorded, oldest first'],['new','Newest leak or release'],['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><b id="full-note">${W.full.note()}</b><div id="s-list"></div>`;
+    const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
+    const text = new Map(W.all.map(s => [s, W.norm(s.title + ' ' + s.prod.join(' ')) + ' ' + (s.keys||[]).join(' ')]));
+    const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), sorts = {rec:(a,b) => (!a.rec)-(!b.rec) || (pad(a.rec) < pad(b.rec) ? -1 : 1), new:(a,b) => last(a) > last(b) ? -1 : 1, az:(a,b) => a.short.localeCompare(b.short), len:(a,b) => b.len-a.len};
+    const right = s => `<span class="st">${LABEL[s.status]}</span> ${time(s.len)}`;
+    function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = from = Math.max(0, v0-12), b = to = Math.min(L.length, v1+12);
+      box.innerHTML = `<div style="transform:translateY(${a*ROW}px)">${L.slice(a,b).map(s => row(s, right(s))).join('')}</div>`; }
+    function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); L = W.all.filter(s => (!sf.st || (sf.st==='un' ? !isOut(s) : s.status===sf.st)) && (!sf.era || s.era===sf.era) && ws.every(w => text.get(s).includes(w))).sort(sorts[sf.by]);
+      box.style.height = L.length*ROW + 'px'; $('s-n').textContent = L.length ? `${L.length.toLocaleString()} of ${W.all.length.toLocaleString()}` : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set('songs', sf); }
+    const sc = () => { if (!raf) raf = requestAnimationFrame(view); };
+    $('s-q').oninput = e => { sf.q = e.target.value; run(); }; [['s-st','st'],['s-era','era'],['s-by','by']].forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
+    addEventListener('scroll', sc, {passive:true}); addEventListener('resize', sc); run();
+    return () => { removeEventListener('scroll', sc); removeEventListener('resize', sc); cancelAnimationFrame(raf); };
+  }});
+
   // ---- Eras ----
-  const inEra = e => W.songs.filter(s => s.era === e.code);
+  const inEra = e => W.all.filter(s => s.era === e.code);
   const span = e => `${date(e.from)} to ${e.to ? date(e.to) : 'now'}`;
-  W.page('eras', {title:'Eras', render(root) {
+  W.page('eras', {grows:true, title:'Eras', render(root) {
     paint('GBGR');
     root.innerHTML = `<h1>Eleven eras</h1><div class="eras">${W.eras.map(e => `<a href="#era-${e.slug}" style="background:${e.bg};color:${e.ink}"><h2>${esc(e.name)}</h2><p>${esc(e.note)}</p><span>${span(e)}</span><b style="color:${e.hot}">${inEra(e).length} songs</b></a>`).join('')}</div>`;
   }});
   const find = a => W.eras.find(e => e.slug === a) || W.eras[6];
-  W.page('era', {title:a => find(a).name, render(root, a) {
-    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(); inEra(e).forEach(s => { if (!g.has(s.project)) g.set(s.project, []); g.get(s.project).push(s); });
+  W.page('era', {grows:true, title:a => find(a).name, render(root, a) {
+    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(); inEra(e).forEach(s => { const pn = isOut(s) ? s.project : NONE[s.status] || NONE.misc; if (!g.has(pn)) g.set(pn, []); g.get(pn).push(s); });
     const link = (x, t) => x ? `<a class="btn alt" href="#era-${x.slug}">${t}: ${esc(x.name)}</a>` : '';
     root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p></div>${[...g].map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}<div class="cols">${l.map(s => row(s)).join('')}</div></section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
   }});
 
   // ---- People ----
-  const folks = [...W.people.values()].sort((a,b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
-  W.page('people', {title:'People', render(root) {
+  let folks; const sortFolks = () => { folks = [...W.people.values()].sort((a,b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name)); }; sortFolks();
+  W.page('people', {grows:true, title:'People', render(root) {
     paint('OUT'); const top = folks.slice(0,20), rest = folks.slice(20), max = top[0].songs.length;
-    root.innerHTML = `<div class="stack"><div class="top"><h1>Nick Mira produced ${max} of his official songs</h1><p>That is ${Math.round(max/W.songs.length*100)} in every 100. Here is everyone else who made the beats.</p></div>
+    root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(top[0].name)} produced ${max} of his ${full() ? '' : 'official '}songs</h1><p>That is ${Math.round(max/W.all.length*100)} in every 100. Here is everyone else who made the beats.</p></div>
       <div class="bars">${top.map(p => `<a href="#person-${p.id}"><span>${esc(p.name)}</span><i style="width:${p.songs.length/max*100}%"></i><b>${p.songs.length}</b></a>`).join('')}</div>
       <section><h2>${rest.length} more producers</h2><p class="names">${rest.map(p => `<a href="#person-${p.id}">${esc(p.name)}</a>`).join('')}</p></section></div>`;
   }});
   const who = a => folks.find(p => p.id === a);
-  W.page('person', {title:a => who(a)?.name || 'People', render(root, a) {
+  W.page('person', {grows:true, title:a => who(a)?.name || 'People', render(root, a) {
     const p = who(a); if (!p) { root.innerHTML = '<h1>No producer by that name</h1><p><a href="#people">See everyone</a></p>'; return; }
     const l = [...p.songs].sort((x,y) => (x.rec||x.rel) < (y.rec||y.rel) ? -1 : 1), c = {}; l.forEach(s => c[s.recEra] = (c[s.recEra]||0)+1);
     paint(Object.keys(c).sort((x,y) => c[y]-c[x])[0]);
     const mates = {}; l.forEach(s => s.prod.forEach(n => { if (n !== p.name) mates[n] = (mates[n]||0)+1; }));
     const m = Object.entries(mates).sort((x,y) => y[1]-x[1]).slice(0,8);
-    root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(p.name)}</h1><p>${l.length} official song${l.length>1?'s':''} with Juice WRLD, in the order they were recorded.</p></div><div class="cols">${l.map(s => row(s, (s.rec||s.rel).slice(0,4))).join('')}</div>${m.length ? `<section><h2>Worked alongside</h2><p class="names">${m.map(([n,k]) => `<a href="#person-${W.slug(n)}">${esc(n)} (${k})</a>`).join('')}</p></section>` : ''}</div>`;
+    root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(p.name)}</h1><p>${l.length} song${l.length>1?'s':''} with Juice WRLD, in the order they were recorded.</p></div><div class="cols">${l.map(s => row(s, (s.rec||s.rel).slice(0,4))).join('')}</div>${m.length ? `<section><h2>Worked alongside</h2><p class="names">${m.map(([n,k]) => `<a href="#person-${W.slug(n)}">${esc(n)} (${k})</a>`).join('')}</p></section>` : ''}</div>`;
   }});
 
   // ---- Song ----
-  W.page('song', {title:a => W.byId.get(a)?.short || 'Song', render(root, a) {
+  W.page('song', {grows:true, title:a => W.byId.get(a)?.short || 'Song', render(root, a) {
     const s = W.byId.get(a); if (!s) { root.innerHTML = '<h1>That song isn’t here</h1><p>Press Search and try part of the title.</p>'; return; }
     paint(s.recEra); const e = era(s.recEra), n = waited(s), q = encodeURIComponent('Juice WRLD ' + s.short), i = W.line.indexOf(s);
     const near = i < 0 ? [] : W.line.slice(Math.max(0,i-3), i+4).filter(x => x !== s);
     const f = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
     root.innerHTML = `<div class="stack"><div class="song"><div class="art">${sleeve(s)}</div><div class="top"><h1>${esc(s.title)}</h1>
-      <p>${n == null ? '' : n === 0 ? 'Recorded and released the same day.' : `He recorded it ${years(n)} before it came out.`}</p>
-      <div class="acts"><button class="btn" id="mine" type="button" hidden>Play from my files</button><a class="btn" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a></div></div></div>
-      <dl>${f('Recorded', date(s.rec))}${f('Released', date(s.rel))}${f('Recorded in', `<a href="#era-${e.slug}">${esc(e.name)}</a>`)}${f('Came out on', esc(s.project.name))}${f('Length', time(s.len))}${f('Tempo', s.bpm ? s.bpm + ' BPM' : '')}${f('Produced by', s.prod.map(p => `<a href="#person-${W.slug(p)}">${esc(p)}</a>`).join(', '))}</dl>
+      <p>${n == null ? esc(status(s)[0].toUpperCase() + status(s).slice(1)) + '.' : n === 0 ? 'Recorded and released the same day.' : `He recorded it ${years(n)} before it came out.`}</p>
+      <div class="acts"><button class="btn" id="mine" type="button" hidden>Play from my files</button>${!isOut(s) ? '' : `<a class="btn" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>`}</div></div></div>
+      <dl>${f('Recorded', date(s.rec))}${f('Released', s.rel && date(s.rel))}${f('Leaked', s.sur && !isOut(s) && date(s.sur))}${f('Recorded in', `<a href="#era-${e.slug}">${esc(e.name)}</a>`)}${f('Came out on', esc(s.project.name))}${f('Studio', esc(s.studio))}${f('Length', time(s.len))}${f('Tempo', s.bpm ? s.bpm + ' BPM' : '')}${f('Produced by', s.prod.map(p => `<a href="#person-${W.slug(p)}">${esc(p)}</a>`).join(', '))}</dl>
+      ${(s.versions||[]).length > 1 ? `<section><h2>${s.versions.length} versions and sessions</h2><ul class="vers">${s.versions.map(v => `<li><b>${esc(v.title)}</b><span>${esc(v.label)}</span><span>${LABEL[v.status]||''}</span><span>${v.rec ? date(v.rec) : ''}</span><span>${time(v.len)}</span></li>`).join('')}</ul></section>` : ''}
       ${near.length ? `<section><h2>Recorded around the same time</h2><div class="cols">${near.map(x => row(x, date(x.rec))).join('')}</div></section>` : ''}</div>`;
     const b = root.querySelector('#mine'), sync = () => { b.hidden = !W.files?.has?.(s); }; sync(); W.files?.onchange?.add(sync); b.onclick = () => W.files.playSong(s);
     return () => W.files?.onchange?.delete(sync);
@@ -112,9 +139,9 @@
 
   // ---- Search ----
   const d = document.getElementById('find'), inp = document.getElementById('find-q'), hits = document.getElementById('find-hits');
-  const index = [...W.songs.map(s => ({k:W.norm(s.title), h:() => row(s, (s.rel||s.rec).slice(0,4)), r:0})),
+  let index; const reindex = () => { sortFolks(); index = [...W.all.map(s => ({k:[W.norm(s.title), ...(s.keys||[])].join(' '), h:() => row(s, isOut(s) ? (s.rel||s.rec).slice(0,4) : LABEL[s.status]), r:isOut(s)?0:.5})),
     ...W.eras.map(e => ({k:W.norm(e.name), h:() => `<a class="row plain" href="#era-${e.slug}"><b>${esc(e.name)}</b><span class="n">Era</span></a>`, r:0})),
-    ...folks.map(p => ({k:W.norm(p.name), h:() => `<a class="row plain" href="#person-${p.id}"><b>${esc(p.name)}</b><span class="n">${p.songs.length} song${p.songs.length>1?'s':''}</span></a>`, r:1}))];
+    ...folks.map(p => ({k:W.norm(p.name), h:() => `<a class="row plain" href="#person-${p.id}"><b>${esc(p.name)}</b><span class="n">${p.songs.length} song${p.songs.length>1?'s':''}</span></a>`, r:1}))]; }; reindex(); W.onfull?.add(reindex);
   let on = 0;
   const mark = () => [...hits.querySelectorAll('a')].forEach((a,i) => { a.toggleAttribute('data-on', i===on); if (i===on) a.scrollIntoView({block:'nearest'}); });
   function search() {

@@ -1,0 +1,248 @@
+// Games: daily song, higher or lower, put in order, blind ranking.
+// Every listener sits on a wrapper that goes away with the page, so there is nothing global to clean up.
+(() => {
+  const {esc, era, store, time, sleeve} = W;
+  const filler = /interlude|skit|speaks|\(intro\)|^intro\b|outro/i;
+  const real = W.songs.filter(s => !filler.test(s.title));
+  const pool = real.filter(s => s.rec.length === 8 && s.bpm && s.len && s.prod.length); // every clue is known
+  const MAX = 8;
+  const calm = matchMedia('(prefers-reduced-motion:reduce)'), mouse = matchMedia('(hover:hover)');
+  const names = {daily:'Daily song', practice:'Practice', higher:'Higher or lower', order:'Put in order', blind:'Blind ranking'};
+
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const shuffle = (a, r = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const day = d => `${W.MON[+d.slice(4,6) - 1].slice(0,3)} ${+d.slice(6)}, ${d.slice(0,4)}`;
+  const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const slide = (el, from, ms = 160) => { if (!calm.matches && el.animate) el.animate([from, {transform:'none', opacity:1}], {duration:ms, easing:'ease-out'}); };
+  const mount = (root, code, html) => { W.paint(code); const b = document.createElement('div'); b.className = 'g'; b.innerHTML = html; root.append(b); return b; };
+  const head = (name, text, extra = '') => `<div class="g-head"><a class="g-back" href="#games">All games</a><h1>${name}</h1><p>${text}</p>${extra}</div>`;
+  const songLink = s => `<a href="#song-${s.id}">${esc(s.short)}</a>`;
+
+  function copy(btn, text) {
+    const fail = () => { // no clipboard access: leave the text on screen, selected
+      let t = btn.parentNode.parentNode.querySelector('.g-copy');
+      if (!t) { t = document.createElement('textarea'); t.className = 'field g-copy'; t.readOnly = true; t.rows = 6; t.setAttribute('aria-label', 'Text to copy'); btn.parentNode.after(t); }
+      t.value = text; t.focus(); t.select(); btn.textContent = 'Copy it from the box';
+    };
+    try { navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Copied'; }, fail); } catch { fail(); }
+  }
+
+  /* Daily */
+  const dayNumber = d => Math.round(Date.UTC(+d.slice(0,4), +d.slice(4,6) - 1, +d.slice(6)) / 864e5);
+  let deck; // one fixed shuffle, one song a day, so nothing repeats until every song has had a turn
+  const dailySong = d => { deck = deck || shuffle(pool, W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
+  const dailyState = d => { const s = store.get('daily', null); return s && s.day === d && Array.isArray(s.guesses) ? {day:d, guesses:s.guesses.filter(id => W.byId.has(id)).slice(0, MAX)} : {day:d, guesses:[]}; };
+  const streak = d => { const s = store.get('streak', {n:0, best:0, last:''}); return {...s, now: s.last && dayNumber(d) - dayNumber(s.last) <= 1 ? s.n : 0}; };
+  const streakText = d => { const s = streak(d); return s.best ? `Streak ${many(s.now, 'day')}, best ${s.best}` : 'No streak yet'; };
+
+  function clues(g, a) {
+    const cmp = (x, y, more, less) => x === y ? ['Same', '='] : y > x ? [more, '+'] : [less, '-'];
+    const order = s => W.eras.indexOf(era(s.recEra)), both = g.prod.filter(p => a.prod.includes(p));
+    return [
+      ['Era', era(g.recEra).name, ...cmp(order(g), order(a), 'Later', 'Earlier')],
+      ['Recorded', day(g.rec), ...cmp(g.rec, a.rec, 'Later', 'Earlier')],
+      ['Length', time(g.len), ...cmp(g.len, a.len, 'Longer', 'Shorter')],
+      ['BPM', g.bpm, ...cmp(g.bpm, a.bpm, 'Higher', 'Lower')],
+      ['Producer', (both.length ? both : g.prod).slice(0,2).join(', '), ...(both.length ? ['Shared', '='] : ['Not shared', 'x'])],
+    ];
+  }
+  const guessRow = (g, a, n) => `<li class="g-guess"><div class="g-who">${sleeve(g)}<span><small>Guess ${n}</small><b>${esc(g.short)}</b></span></div>${clues(g, a).map(([k, v, word, m]) => `<div class="g-clue${m === '=' ? ' g-hit' : ''}"><small>${k}</small><span>${esc(v)}</span><b>${word}</b></div>`).join('')}</li>`;
+  const pips = (n, won) => `<span class="g-pips" aria-hidden="true">${Array.from({length:MAX}, (_, i) => `<i class="${i < n ? won && i === n - 1 ? 'g-won' : 'g-used' : ''}"></i>`).join('')}</span>`;
+
+  function playDaily(root, practice) {
+    const today = W.today();
+    let answer = practice ? pick(pool) : dailySong(today), guesses = practice ? [] : dailyState(today).guesses, hits = [], on = 0;
+    const box = mount(root, 'GBGR', head(practice ? 'Practice' : "Guess today's song",
+      `${practice ? 'A random song each time. Nothing here touches your streak.' : 'Everyone gets the same song today.'} Each clue is about the answer, so "earlier" means it was recorded before your guess.`) +
+      `<div class="g-end" tabindex="-1" hidden></div>
+      <div class="g-ask"><label for="g-q"></label><div class="g-combo">
+        <input class="field" id="g-q" type="text" role="combobox" aria-expanded="false" aria-controls="g-list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type a song title">
+        <div class="g-list" id="g-list" role="listbox" aria-label="Songs" hidden></div></div>
+        <div class="g-count"></div></div>
+      <p class="g-say" role="status"></p><ol class="g-board" reversed></ol>
+      <div class="acts g-foot"><a class="btn alt" href="${practice ? '#play-daily' : '#play-practice'}">${practice ? "Go to today's song" : 'Practice with a random song'}</a>${practice ? '<button class="btn alt" type="button" data-do="new">Skip to another song</button>' : ''}</div>`);
+    const $ = s => box.querySelector(s), q = $('#g-q'), list = $('.g-list'), board = $('.g-board'), end = $('.g-end'), say = $('.g-say');
+    const won = () => guesses.at(-1) === answer.id, over = () => won() || guesses.length >= MAX;
+
+    function close() { list.hidden = true; hits = []; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); }
+    function mark(i) {
+      const a = list.children[on], b = list.children[i];
+      if (a) a.setAttribute('aria-selected', 'false');
+      if (b) { b.setAttribute('aria-selected', 'true'); q.setAttribute('aria-activedescendant', b.id); }
+      on = i;
+    }
+    function search() {
+      const k = W.norm(q.value); if (!k) return close();
+      const first = [], rest = [];
+      for (const s of pool) { const i = s.key.indexOf(k); if (i < 0 || guesses.includes(s.id)) continue; (i === 0 ? first : rest).push(s); }
+      hits = first.concat(rest).slice(0, 6);
+      list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}</div>`).join('')
+        : '<p class="g-none">No song to guess by that name. Interludes, and songs missing a date or BPM, are left out.</p>';
+      list.hidden = false; q.setAttribute('aria-expanded', 'true'); q.removeAttribute('aria-activedescendant'); on = 0; if (hits.length) mark(0);
+    }
+    function status() {
+      const done = over(); $('.g-ask').hidden = done; end.hidden = !done;
+      $('label').textContent = `Guess ${guesses.length + 1} of ${MAX}`; $('.g-count').innerHTML = pips(guesses.length, won());
+      if (practice) $('[data-do=new]').textContent = done ? 'Play another song' : 'Skip to another song';
+      if (!done) { end.textContent = ''; return; }
+      end.innerHTML = `${sleeve(answer)}<div><h2>${won() ? `Got it in ${guesses.length}` : 'Out of guesses'}</h2><p>It was <b>${songLink(answer)}</b>, recorded ${W.date(answer.rec)}. ${time(answer.len)} long, ${answer.bpm} BPM, produced by ${esc(answer.prod.join(', '))}.</p>
+        ${practice ? '' : `<p>${streakText(today)}. A new song arrives at midnight.</p>`}
+        <div class="acts">${practice ? '<button class="btn" type="button" data-do="new">Play another song</button>' : '<button class="btn" type="button" data-do="copy">Copy result</button>'}</div></div>`;
+    }
+    function guess(s) {
+      if (!s || over() || guesses.includes(s.id)) return;
+      guesses.push(s.id); q.value = ''; close();
+      board.insertAdjacentHTML('afterbegin', guessRow(s, answer, guesses.length)); slide(board.firstChild, {transform:'translateY(-10px)', opacity:0});
+      if (!practice) {
+        store.set('daily', {day:today, guesses});
+        if (over()) { const k = streak(today); if (k.last !== today) { const n = won() ? k.now + 1 : 0; store.set('streak', {n, best:Math.max(k.best, n), last:today}); } }
+      }
+      say.textContent = over() ? '' : `${s.short}: ${clues(s, answer).map(c => `${c[0].toLowerCase()} ${c[2].toLowerCase()}`).join(', ')}.`;
+      status();
+      if (over()) { end.focus({preventScroll:true}); scrollTo(0, 0); } else if (!mouse.matches) q.blur(); // put the phone keyboard away so the clues show
+    }
+    function fresh() { let n; do n = pick(pool); while (n === answer); answer = n; guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
+
+    board.innerHTML = guesses.map((id, i) => guessRow(W.byId.get(id), answer, i + 1)).reverse().join(''); status();
+    q.addEventListener('input', search);
+    q.addEventListener('focus', () => { if (q.value) search(); if (!mouse.matches) $('.g-ask').scrollIntoView({block:'start'}); });
+    q.addEventListener('blur', close);
+    q.addEventListener('keydown', e => {
+      const n = hits.length;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) guess(hits[on]); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) mark((on + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); else search(); }
+    });
+    list.addEventListener('mousedown', e => e.preventDefault()); // keep focus in the input
+    box.addEventListener('click', e => {
+      const o = e.target.closest('.g-opt'), b = e.target.closest('[data-do]');
+      if (o) guess(hits[o.dataset.i]);
+      else if (b && b.dataset.do === 'new') fresh();
+      else if (b) copy(b, `${W.SITE} daily song, ${W.date(today)}\n${won() ? `Got it in ${guesses.length} of ${MAX}` : `Missed it in ${MAX}`}\n\nEra, date, length, BPM, producer\n${guesses.map(id => clues(W.byId.get(id), answer).map(c => c[3]).join(' ')).join('\n')}\n\n${location.href.split('#')[0]}#play-daily`);
+    });
+  }
+
+  /* Higher or lower */
+  const facts = {
+    len: {gap:(a, b) => Math.abs(a.len - b.len) >= 5, ask:n => `Is ${n} longer or shorter?`, up:'Longer', down:'Shorter', show:s => time(s.len), val:s => s.len, name:'Length'},
+    bpm: {gap:(a, b) => Math.abs(a.bpm - b.bpm) >= 4, ask:n => `Is ${n} faster or slower?`, up:'Faster', down:'Slower', show:s => `${s.bpm} BPM`, val:s => s.bpm, name:'Speed'},
+    rec: {gap:(a, b) => a.rec !== b.rec, ask:n => `Was ${n} recorded later or earlier?`, up:'Later', down:'Earlier', show:s => day(s.rec), val:s => +s.rec, name:'Recorded'},
+  };
+  function playHigher(root) {
+    let a, b, f, run = 0, best = store.get('higher', 0);
+    const box = mount(root, 'AFF', head(names.higher, 'One wrong answer ends the run.', '<p class="g-run" role="status"></p>') +
+      `<h2 class="g-prompt" tabindex="-1"></h2><div class="g-duel"><div class="g-side"></div><div class="g-side"></div></div><p class="g-verdict" role="status"></p><div class="g-pair"></div>`);
+    const $ = s => box.querySelector(s), [left, right] = box.querySelectorAll('.g-side'), pair = $('.g-pair'), verdict = $('.g-verdict');
+    const side = (s, v) => `${sleeve(s)}<div><h3>${esc(s.short)}</h3><small>${f.name}</small><p class="g-val">${v}</p></div>`;
+    const score = () => { $('.g-run').textContent = `Run ${run}, best ${best}`; };
+    function round(next) {
+      a = next || pick(pool); f = facts[pick(['len', 'bpm', 'rec'])];
+      do b = pick(pool); while (b === a || !f.gap(a, b));
+      left.innerHTML = side(a, f.show(a)); right.innerHTML = side(b, '?');
+      $('.g-prompt').textContent = f.ask(b.short); verdict.textContent = '';
+      pair.innerHTML = `<button class="btn" type="button" data-up="1">${f.up}</button><button class="btn" type="button" data-up="0">${f.down}</button>`; score();
+    }
+    box.addEventListener('click', e => {
+      const t = e.target.closest('.g-pair button'); if (!t) return;
+      if (t.dataset.up === undefined) { const keep = t.dataset.next ? b : null; if (!keep) run = 0; round(keep); slide(right, {transform:'translateX(16px)', opacity:0}); $('.g-prompt').focus({preventScroll:true}); return; }
+      const up = f.val(b) > f.val(a), ok = up === (t.dataset.up === '1'), v = right.querySelector('.g-val');
+      v.textContent = f.show(b); slide(v, {transform:'translateY(8px)', opacity:0});
+      let record = false; if (ok) { run++; if (run > best) { best = run; record = true; store.set('higher', best); } } score();
+      verdict.textContent = ok ? `Right. It's ${(up ? f.up : f.down).toLowerCase()}.` : `Wrong, it's ${(up ? f.up : f.down).toLowerCase()}. You got ${run} in a row${run && run === best ? ', your best so far' : ''}.`;
+      pair.innerHTML = ok ? '<button class="btn" type="button" data-next="1">Next song</button>' : '<button class="btn" type="button">Play again</button>'; pair.firstChild.focus({preventScroll:true});
+    });
+    round();
+  }
+
+  /* Put in order */
+  function playOrder(root) {
+    const box = mount(root, 'JW999', head(names.order, 'Put these five in the order he recorded them, earliest at the top. Use the arrows, or drag by the grip.') +
+      `<ol class="g-sort"></ol><p class="g-verdict" role="status"></p><div class="acts"><button class="btn" type="button" data-do="check">Check order</button></div>`);
+    const $ = s => box.querySelector(s), list = $('.g-sort'), say = $('.g-verdict'), act = $('[data-do]');
+    const arrow = d => `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3"/></svg>`;
+    let done, drag;
+    const ends = () => { const k = list.children; for (let i = 0; i < k.length; i++) { k[i].querySelector('[data-by="-1"]').setAttribute('aria-disabled', i === 0); k[i].querySelector('[data-by="1"]').setAttribute('aria-disabled', i === k.length - 1); } };
+    function deal() {
+      const five = []; for (const s of shuffle(pool)) { if (!five.some(x => x.rec === s.rec)) five.push(s); if (five.length === 5) break; }
+      if (five.every((s, i) => !i || five[i-1].rec < s.rec)) five.reverse(); // never hand over a solved one
+      list.innerHTML = five.map(s => `<li class="g-item" data-id="${s.id}"><span class="g-grip" aria-hidden="true">${arrow('M3 6h14M3 14h14')}</span>${sleeve(s)}<div class="g-name"><b>${esc(s.short)}</b><small></small></div><div class="g-move"><button type="button" data-by="-1" aria-label="Move ${esc(s.short)} up">${arrow('M4 13l6-6 6 6')}</button><button type="button" data-by="1" aria-label="Move ${esc(s.short)} down">${arrow('M4 7l6 6 6-6')}</button></div></li>`).join('');
+      list.classList.remove('g-done'); done = false; say.textContent = ''; act.textContent = 'Check order'; ends();
+    }
+    // The neighbour is what moves in the page, so the pressed button keeps focus and a dragged row keeps its pointer.
+    function swap(li, by) { const o = by < 0 ? li.previousElementSibling : li.nextElementSibling; if (!o) return null; by < 0 ? li.after(o) : li.before(o); return o; }
+    function check() {
+      const ids = [...list.children].map(li => li.dataset.id), right = ids.slice().sort((x, y) => W.byId.get(x).rec < W.byId.get(y).rec ? -1 : 1); let n = 0;
+      [...list.children].forEach((li, i) => { const at = right.indexOf(ids[i]), ok = at === i; n += ok; li.classList.toggle('g-ok', ok);
+        li.querySelector('small').textContent = W.date(W.byId.get(ids[i]).rec); li.querySelector('.g-move').innerHTML = `<span>${ok ? 'In place' : `Should be ${at + 1}`}</span>`; });
+      const rec = store.get('order', {played:0, perfect:0}); rec.played++; if (n === 5) rec.perfect++; store.set('order', rec);
+      done = true; list.classList.add('g-done'); act.textContent = 'Play five more';
+      say.textContent = `${n === 5 ? 'All five in place.' : `${n} of 5 in place.`} Perfect rounds: ${rec.perfect} of ${rec.played}.`;
+    }
+    box.addEventListener('click', e => {
+      if (e.target.closest('[data-do]')) return done ? (deal(), scrollTo(0, 0)) : check();
+      const b = e.target.closest('[data-by]'); if (!b || done || b.getAttribute('aria-disabled') === 'true') return;
+      const li = b.closest('li'), by = +b.dataset.by, h = li.offsetHeight + 8, o = swap(li, by); if (!o) return;
+      slide(li, {transform:`translateY(${-by * h}px)`}); slide(o, {transform:`translateY(${by * h}px)`}); ends();
+      say.textContent = `${li.querySelector('b').textContent} is now ${[...list.children].indexOf(li) + 1} of 5.`;
+    });
+    list.addEventListener('pointerdown', e => {
+      const g = e.target.closest('.g-grip'); if (!g || done || drag || e.button) return; e.preventDefault();
+      const li = g.closest('li'); g.setPointerCapture(e.pointerId); li.classList.add('g-drag');
+      drag = {li, id:e.pointerId, y:e.clientY, h:new Map([...list.children].map(x => [x, x.offsetHeight + 8]))}; // measured once, not on every move
+    });
+    list.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return; const {li, h} = drag; let d = e.clientY - drag.y, o;
+      while (d > 0 && (o = li.nextElementSibling) && d > h.get(o) / 2) { swap(li, 1); drag.y += h.get(o); d -= h.get(o); slide(o, {transform:`translateY(${h.get(li)}px)`}, 120); }
+      while (d < 0 && (o = li.previousElementSibling) && -d > h.get(o) / 2) { swap(li, -1); drag.y -= h.get(o); d += h.get(o); slide(o, {transform:`translateY(${-h.get(li)}px)`}, 120); }
+      li.style.transform = `translateY(${d}px)`;
+    });
+    const drop = e => { if (!drag || e.pointerId !== drag.id) return; const {li} = drag, was = li.style.transform; drag = null; li.style.transform = ''; li.classList.remove('g-drag'); if (was) slide(li, {transform:was}, 120); ends(); };
+    list.addEventListener('pointerup', drop); list.addEventListener('pointercancel', drop);
+    deal();
+  }
+
+  /* Blind ranking */
+  let blind; // kept while the site is open, so looking a song up does not lose the list
+  function playBlind(root) {
+    if (!blind) blind = {songs:shuffle(real).slice(0, 10), slots:Array(10).fill(null), at:0};
+    const box = mount(root, 'JUTE', head(names.blind, 'Ten songs, one at a time. Give each a spot from 1 to 10 before you see the next. Once placed, it stays.') +
+      `<div class="g-blind"><div class="g-now" tabindex="-1"></div><ol class="g-slots"></ol></div>`);
+    const now = box.querySelector('.g-now'), slots = box.querySelector('.g-slots');
+    const slot = i => { const s = blind.slots[i]; return s ? `<div class="g-slot g-full"><b class="g-no">${i + 1}</b>${sleeve(s)}<span>${songLink(s)}</span></div>` : `<button class="g-slot" type="button" data-i="${i}" aria-label="Place at ${i + 1}"><b class="g-no">${i + 1}</b><span>Place here</span></button>`; };
+    function show() {
+      const s = blind.songs[blind.at]; box.firstChild.nextElementSibling.classList.toggle('g-over', !s);
+      now.innerHTML = s ? `${sleeve(s)}<div><small>Song ${blind.at + 1} of 10</small><h2>${esc(s.short)}</h2><small>${esc(era(s.era).name)}</small></div>`
+        : `<div><h2>That's your ten</h2><p>No take-backs. Copy it and send it to someone who'll argue.</p><div class="acts"><button class="btn" type="button" data-do="copy">Copy my ranking</button><button class="btn alt" type="button" data-do="new">Rank ten more</button></div></div>`;
+    }
+    const all = () => { slots.innerHTML = blind.slots.map((_, i) => `<li>${slot(i)}</li>`).join(''); show(); };
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.i !== undefined) {
+        const i = +b.dataset.i; blind.slots[i] = blind.songs[blind.at++]; slots.children[i].innerHTML = slot(i); slide(slots.children[i].firstChild, {transform:'translateX(-12px)', opacity:0});
+        show(); now.focus({preventScroll:true}); if (blind.at < 10) slide(now, {transform:'translateY(10px)', opacity:0}); else scrollTo(0, 0);
+      } else if (b.dataset.do === 'copy') copy(b, `My blind ranking on ${W.SITE}\n${blind.slots.map((s, i) => `${i + 1}. ${s.short}`).join('\n')}`);
+      else { blind = {songs:shuffle(real).slice(0, 10), slots:Array(10).fill(null), at:0}; all(); scrollTo(0, 0); }
+    });
+    all();
+  }
+
+  /* Hub */
+  function hub(root) {
+    const t = W.today(), g = dailyState(t).guesses, won = g.at(-1) === dailySong(t).id, done = won || g.length >= MAX;
+    const best = store.get('higher', 0), ord = store.get('order', {played:0, perfect:0}), art = shuffle(pool, W.rng('hub')).slice(0, 2);
+    mount(root, 'HIH', `<h1>Games</h1><div class="g-hub">
+      <a class="g-daily" href="#play-daily"><span class="g-q" aria-hidden="true">?</span><h2>Guess today's song</h2>
+        <p>Eight guesses, with clues from the session: when it was recorded, how long it runs, how fast, and who produced it.</p>
+        <div class="g-today">${pips(g.length, won)}<p><b>${won ? `Solved in ${g.length}` : done ? 'Missed today' : g.length ? `${g.length} of ${MAX} guesses used` : 'Not played today'}</b><br>${streakText(t)}</p></div>
+        <span class="btn">${done ? 'See your result' : g.length ? 'Keep guessing' : "Play today's song"}</span></a>
+      <div class="g-rest">
+        <a href="#play-higher"><span class="g-pic g-two" aria-hidden="true">${art.map(sleeve).join('')}</span><span><h2>Higher or lower</h2><p>Two songs, one question. Longer, faster or later?</p><small>${best ? `Best run ${best}` : 'No run yet'}</small></span></a>
+        <a href="#play-order"><span class="g-pic g-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><h2>Put in order</h2><p>Line up five songs by the day he recorded them.</p><small>${ord.played ? `${ord.perfect} perfect of ${ord.played} played` : 'Not played yet'}</small></span></a>
+        <a href="#play-blind"><span class="g-pic g-ten" aria-hidden="true">10</span><span><h2>Blind ranking</h2><p>Rank ten songs without knowing what comes next.</p><small>${blind && blind.at && blind.at < 10 ? `${blind.at} of 10 placed` : 'No right answers'}</small></span></a>
+      </div></div><p class="g-more">Want more than one a day? <a href="#play-practice">Practice with a random song</a></p>`);
+  }
+
+  const play = {daily:r => playDaily(r, false), practice:r => playDaily(r, true), higher:playHigher, order:playOrder, blind:playBlind};
+  W.page('games', {title:'Games', render:hub});
+  W.page('play', {title:a => names[a] || 'Games', render:(r, a) => { (Object.hasOwn(play, a) ? play[a] : hub)(r); }});
+})();

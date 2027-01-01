@@ -148,7 +148,7 @@ Cavalier|20190307|152|Ian Francis & Purps On The Beat|126|20241014
 @the-party-never-ends|The Party Never Ends|20241129|POST
 The Party Never Ends|20180301|140|Benny Blanco, Cashmere Cat, Carlton McDowell & SoundsBy8|140
 Misfit|20180216|159|Benny Blanco, Cashmere Cat & Happy Perez|162
-AGATS2 (Insecure) [feat. Nicki Minaj]|20180301|199|Louis Bell|
+All Girls Are The Same 2 (Insecure) [feat. Nicki Minaj]|20180301|199|Louis Bell|
 Lace It (feat. Eminem)||217|Benny Blanco, Cashmere Cat, Eminem, Happy Perez & Luis Resto|162
 Cuffed|20181213|244|Nick Mira|152
 KTM Drip|20181117|240|Dorien Theus & Nick Mira|162

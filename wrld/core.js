@@ -31,11 +31,20 @@ window.W = (() => {
     let id = slug(s.short); if (byId.has(id)) id += '-' + s.era.toLowerCase(); if (byId.has(id)) id += '-2';
     s.id = id; s.key = norm(s.short); byId.set(id, s); songs.push(s);
   }
-  // era he was in when he recorded it (a posthumous release can come from any era)
-  for (const s of songs) { const d = (s.rec||s.rel).padEnd(8,'0'); const e = eras.slice(0,10).filter(e => e.from.padEnd(8,'0') <= d).pop(); s.recEra = s.rec ? e.code : s.era; }
-  const line = songs.filter(s => s.rec).sort((a,b) => a.rec.padEnd(8,'0') < b.rec.padEnd(8,'0') ? -1 : 1);
-  const people = new Map();
-  for (const s of songs) for (const p of s.prod) { if (!people.has(p)) people.set(p,{name:p,id:slug(p),songs:[]}); people.get(p).songs.push(s); }
+  songs.forEach(s => { s.status = 'released'; });
+  // Called again when the full list arrives (full.js). recEra is the era he was in when he recorded it.
+  const line = [], people = new Map();
+  function index(all) {
+    W.all = all; line.length = 0; people.clear(); byId.clear();
+    const live = eras.slice(0,10), pad = d => d.padEnd(8,'0');
+    for (const s of all) {
+      byId.set(s.id, s);
+      s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era;
+      if (s.rec) line.push(s);
+      for (const p of s.prod) { const k = slug(p); if (!k) continue; if (!people.has(k)) people.set(k,{name:p,id:k,songs:[]}); const l = people.get(k).songs; if (l[l.length-1] !== s) l.push(s); }
+    }
+    line.sort((a,b) => pad(a.rec) < pad(b.rec) ? -1 : pad(a.rec) > pad(b.rec) ? 1 : 0);
+  }
 
   const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const date = d => !d ? 'Unknown' : d.length === 4 ? d : d.length === 6 ? `${MON[+d.slice(4)-1]} ${d.slice(0,4)}` : `${MON[+d.slice(4,6)-1]} ${+d.slice(6)}, ${d.slice(0,4)}`;
@@ -79,16 +88,18 @@ window.W = (() => {
     let h = decodeURIComponent(location.hash.slice(1)) || 'home', name = h, arg = '';
     if (!pages[name]) { const i = h.indexOf('-'); name = h.slice(0,i); arg = h.slice(i+1); }
     if (!pages[name]) { name = 'home'; arg = ''; }
+    W.now = name;
     if (typeof cleanup === 'function') cleanup(); cleanup = null;
     root = root || document.getElementById('page');
     root.className = 'page-' + name; root.textContent = '';
     cleanup = pages[name].render(root, arg);
     const t = typeof pages[name].title === 'function' ? pages[name].title(arg) : pages[name].title;
     document.title = t ? `${t} | ${SITE}` : SITE;
-    const top = ({song:'home',era:'eras',person:'people'})[name] || name;
+    const top = ({song:'home',era:'eras',person:'people',play:'games'})[name] || name;
     document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#'+top ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
     scrollTo(0,0);
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,esc,slug,norm,short,date,time,rng,today,store,sleeve,paint,row,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,paint,row,page,route,go,MON};
 })();
+W.index(W.songs);
