@@ -22,11 +22,17 @@
   // ---- Home ----
   let pick = null, lucky = true; // the song in the band, remembered between visits. lucky: it was drawn at random
   const draft = L => { const p = full() ? L.filter(best) : L; return (p.length ? p : L)[Math.floor(Math.random()*(p.length || L.length))]; };
+  const DO = [ // the welcome: where to go, and what is there
+    ['leaks','Hear the new leaks','The latest to get out, newest first.'],
+    ['eras','Go era by era','Every version of a song, in the era he recorded it.'],
+    ['people','See who made it','Pick a producer and get every song they made with him.'],
+    ['games','Test yourself','Guess the song of the day, or rank his songs blind.']];
+  const welcome = () => `<section id="hi"><h1>Welcome to 999 WRLD</h1><p>Juice WRLD left behind way more music than he ever got to drop. This is where it all lives: the songs he put out, the ones that leaked, and the original files and studio sessions behind them. ${full() ? `There are ${W.all.length.toLocaleString()} songs here. Pick one and press play.` : 'You’re seeing the official songs for now. <a href="#connect">Connect your comp</a> to play them and get the rest.'}</p><ul>${DO.map(d => `<li><a href="#${d[0]}">${d[1]}</a><span>${d[2]}</span></li>`).join('')}</ul></section>`;
   W.page('home', {grows:true, render(root) {
     let at;
     const L = W.line; if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
-    root.innerHTML = `<div class="front">
-      <section id="news"><div class="sh"><h1>News</h1><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
+    root.innerHTML = `${welcome()}<div class="front">
+      <section id="news"><div class="sh"><h2>News</h2><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
       ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().slice(0, 12).map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : '<p><a href="#connect">Connect your comp</a> to see them.</p>'}</section>` : ''}
       <section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
       <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>
