@@ -92,3 +92,4 @@ button.g-slot{cursor:pointer;touch-action:manipulation;color:var(--ink)}
 /* seven clues: date, length, tempo and the people and place */
 .g-seven .g-guess{grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:12px}.g-seven .g-who{grid-column:1/-1}
 @media(max-width:860px){.g-seven .g-guess{grid-template-columns:repeat(6,minmax(0,1fr))}.g-seven .g-clue:nth-child(n){grid-column:span 3;order:0}.g-seven .g-clue:nth-child(6){grid-column:1/-1}}
+.g-opt[aria-selected=true] small{color:inherit}

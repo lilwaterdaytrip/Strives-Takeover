@@ -120,21 +120,32 @@
     for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); const t = key(bare(path.slice(at+1)).replace(/^\d{2} (?=\S)/,''))+'|'+eraOf(path.slice(0,at)); bySong.has(t) ? bySong.get(t).push(f) : bySong.set(t, [f]); }
   }
   const factOf = f => { const k = plainName(f.name), cut = plainName(f.name.replace(/^\d{2} (?=\S)/,'')), e = '|'+eraOf(f.dir); return facts.get(k+e) || facts.get(cut+e) || facts.get(k) || facts.get(cut); };
+  // Many songs go by several names (the comp's Rebel is also My Year). Searches know them all, and facts filed under another name still count.
+  function nameAll(byKey) {
+    for (const l of (window.ALTS||'').split('\n')) { const [e, t] = l.split('|'); if (!t) continue; const names = t.split(';');
+      for (const a of names) { const s = (byKey.get(key(a)) || []).find(h => h.files.some(f => f.kind === 'song' && f.era === e)); if (!s) continue;
+        const own = new Set(s.keys), more = names.filter(x => !own.has(key(x))); s.aka = [...new Set([...s.aka||[], ...more])]; break; } }
+  }
   function applyFacts(s) {
     const mp3 = lenFile(s), main = mp3 && factOf(mp3), own = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
-    const all = [...own, ...[...new Set((s.files||[]).filter(f => f.kind === 'song').map(f => key(f.label)+'|'+f.era))].flatMap(k => bySong.get(k) || [])]; // files get renamed (Miracle became Miracle (v1)), so the same title in the same era fills what is missing
+    const all = [...own, ...[...new Set((s.files||[]).filter(f => f.kind === 'song').map(f => key(f.label)+'|'+f.era))].flatMap(k => bySong.get(k) || []).filter(f => !own.length || own.some(m => !other(m, f)))];
+    if (!all.length && s.aka) { const e = new Set((s.files||[]).filter(f => f.kind === 'song').map(f => f.era)); all.push(...s.aka.flatMap(a => [...e].flatMap(x => bySong.get(key(a)+'|'+x) || []))); } // files get renamed (Miracle became Miracle (v1)), so the same title in the same era fills what is missing
     const first = k => all.find(f => f[k]?.length || f[k] > 0)?.[k]; // the version that plays speaks first, the others fill gaps
     if (!s.rec) s.rec = all.map(f => f.rec).filter(r => r.length === 8).sort()[0] || first('rec') || '';
     if (!s.prod.length) s.prod = first('prod') || []; if (!s.bpm) s.bpm = first('bpm') || 0; s.studios = first('studios') || []; s.eng = first('eng') || [];
     if (main?.len && (!s.len || s.est)) { s.len = main.len; s.est = false; }
   }
 
+  // Two different songs can share a title, like the two Paranoids. They are told apart when the day, the producers and the tempo all differ;
+  // a new version of one song keeps at least one of them.
+  const other = (a, b) => a.rec?.length === 8 && b.rec?.length === 8 && a.rec !== b.rec && a.bpm > 0 && b.bpm > 0 && ![1, 2, .5].includes(a.bpm/b.bpm) && a.prod.length > 0 && b.prod.length > 0 && !a.prod.some(p => b.prod.includes(p));
   async function build(raw) {
     if (!facts) loadFacts();
     const files = raw.map(r => ({id:r[0], name:r[1], dir:r[2], size:r[3], raw:r, song:null, kind:(KIND.find(([x]) => x.test(r[2]))||[,'extra'])[1]}));
     for (const f of files) if (f.kind === 'song' && isEdit(f)) f.kind = 'edit';
     const byKey = new Map(), all = [...W.songs], ids = new Set(W.songs.map(s => s.id));
-    W.songs.forEach(s => { s.files = []; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
+    const marks = new Map(W.songs.map(s => [s, [{rec:s.rec, bpm:s.bpm, prod:s.prod}]])); // what is known about each song's own recordings
+    W.songs.forEach(s => { s.files = []; s.aka = null; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
     // Released folder first, so a song that came out is never filed as unreleased
     const main = files.filter(f => f.kind === 'song').sort((a,b) => (/Released Disc/.test(b.dir) && !/Unrel/.test(b.dir)) - (/Released Disc/.test(a.dir) && !/Unrel/.test(a.dir)) || (a.dir+a.name).localeCompare(b.dir+b.name, 'en', {numeric:true}));
     let n = 0;
@@ -142,13 +153,15 @@
       if (++n % 400 === 0) await rest();
       const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || /^0/.test(full) || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder; f.era = e;
       if (!k) continue;
-      const have = byKey.get(k) || []; let s = have.find(h => h.era === e) || have[0];
-      if (!s) { let id = W.slug(W.short(x.clean)) || 'song-'+n; while (ids.has(id)) id += '-2'; ids.add(id); const sh = W.short(x.clean) || x.clean;
-        s = {id, title:x.clean, short:sh, key:W.norm(sh), rec:'', rel:'', sur:'', len:0, prod:[], bpm:0, era:e||'POST', status:out?'released':'unreleased', project:{slug:'',name:out?folder:'',rel:''}, files:[], keys:[k]}; all.push(s); byKey.set(k,[s]); }
+      const all_ = byKey.get(k) || [], mark = factOf(f), have = mark ? all_.filter(h => !marks.get(h).length || marks.get(h).some(m => !other(m, mark))) : all_; let s = have.find(h => h.era === e) || have[0];
+      if (!s) { let id = W.slug(W.short(x.clean)) || 'song-'+n; if (all_.length && ids.has(id)) id += '-' + (e || 'post').toLowerCase(); while (ids.has(id)) id += '-2'; ids.add(id); const sh = W.short(x.clean) || x.clean;
+        s = {id, title:x.clean, short:sh, key:W.norm(sh), rec:'', rel:'', sur:'', len:0, prod:[], bpm:0, era:e||'POST', status:out?'released':'unreleased', project:{slug:'',name:out?folder:'',rel:''}, files:[], keys:[k]}; all.push(s); marks.set(s, []); all_.length ? all_.push(s) : byKey.set(k,[s]); }
+      if (mark) marks.get(s).push(mark);
       s.files.push(f); f.song = s;
     }
     for (const f of files) if (f.kind === 'edit') { const x = split(bare(f.name)), e = eraOf(f.dir), h = (byKey.get(key(x.title)) || []).filter(s => s.files.length); f.label = x.title; f.ver = x.ver; f.out = false; f.from = f.dir.split('/').pop().replace(/^\d+\.\s*/,''); f.era = e;
       const s = h.find(q => q.era === e) || h[0]; if (s) { s.files.push(f); f.song = s; } }
+    nameAll(byKey);
     // Sessions, loops and stems are named after the song. Two songs can share one ("A + B").
     const link = (f, t) => { for (const p of t.split(' + ')) { const h = byKey.get(key(p)); if (h) { const e = eraOf(f.dir), s = h.find(q => q.era === e) || h[0]; s.files.push(f); f.song ??= s; } } };
     for (const f of files) { if (f.kind === 'session') link(f, bare(f.name)); else if (f.kind === 'inst' && /Loops|Stems/.test(f.dir)) link(f, f.dir.split('/')[2]||''); f.label ??= bare(f.name); }

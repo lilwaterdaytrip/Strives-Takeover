@@ -104,12 +104,15 @@
       if (b) { b.setAttribute('aria-selected', 'true'); q.setAttribute('aria-activedescendant', b.id); }
       on = i;
     }
+    const called = new Map();
     function search() {
       const k = W.norm(q.value); if (!k) return close();
-      const first = [], rest = [];
-      for (const s of songs) { const i = s.key.indexOf(k); if (i < 0 || guesses.includes(s.id)) continue; (i === 0 ? first : rest).push(s); }
-      hits = first.concat(rest).slice(0, 6);
-      list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}${mode ? ` <small>${esc(era(s.recEra).name)}</small>` : ''}</div>`).join('')
+      const first = [], rest = [], other = [];
+      called.clear();
+      for (const s of songs) { if (guesses.includes(s.id)) continue; const i = s.key.indexOf(k); if (i >= 0) { (i === 0 ? first : rest).push(s); continue; }
+        const a = s.aka?.find(x => W.norm(x).startsWith(k)); if (a) { called.set(s, a); other.push(s); } else if (W.norm(s.title).includes(k)) other.push(s); } // another name for it, or a guest
+      hits = first.concat(other.filter(s => called.has(s) && W.norm(called.get(s)) === k), rest, other.filter(s => !called.has(s) || W.norm(called.get(s)) !== k)).slice(0, 10);
+      list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}${called.has(s) ? ` <small>also called ${esc(called.get(s))},</small>` : ''}${mode ? ` <small>${esc(era(s.recEra).name)}</small>` : ''}</div>`).join('')
         : `<p class="g-none">No song to guess by that name. ${mode ? 'Interludes, extended files and songs that only came out after he passed are left out.' : 'Interludes, posthumous songs and songs missing a date or BPM are left out.'}</p>`;
       list.hidden = false; q.setAttribute('aria-expanded', 'true'); q.removeAttribute('aria-activedescendant'); on = 0; if (hits.length) mark(0);
     }

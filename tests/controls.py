@@ -355,6 +355,11 @@ def folders(br): # My files opens the comp folder by folder
         pg.click('.f-path a >> nth=0');pg.wait_for_timeout(500);ok('the trail goes back to the top',pg.evaluate(T)==['My comp']);pg.fill('.f-q','floating');pg.wait_for_timeout(250);n=pg.evaluate(ROWS);ok('search looks in every folder',len(n)>5 and 'kick' in n and 'Floating (ProTools)' in n,n)
         pg.evaluate("location.hash='files-'+encodeURIComponent('3. Studio Sessions')");pg.wait_for_timeout(400);ok('search clears in the next folder',pg.input_value('.f-q')=='' and len(pg.evaluate(F))==2);pg.fill('.f-q','floating');pg.wait_for_timeout(250);ok('and searches only inside it',pg.evaluate(ROWS)==['Floating (ProTools)'],pg.evaluate(ROWS))
         row(pg,'Floating');pg.wait_for_function("/Couldn.t open it/.test(document.querySelector('.f-row:not([style*=none]) small').textContent)",timeout=9000);ok('a session row tries to play it',True);pg.evaluate("location.hash='files-No Such Folder'");pg.wait_for_timeout(300);ok('a folder that is gone shows the top',pg.evaluate(T)==['My comp'] and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+def names(br): # same title, different songs; one song, several names. Needs WRLD_FACTS=1, the real file names
+    pg=page(br);join(pg);pg.wait_for_function('W.comp.connected');S=pg.evaluate("W.all.filter(s=>/^paranoid/.test(s.id)).map(s=>[s.title,s.recEra,s.rec])");ok('two Paranoids are two songs',sorted(x[1] for x in S)==['BDM','OUT'],S)
+    ok('versions of one song stay together',pg.evaluate("['misery-avenue','to-the-face'].every(i=>W.all.filter(s=>s.id.startsWith(i)).length===1)"));ok('a split song keeps its own date',pg.evaluate("W.all.filter(s=>s.title==='Late Night').map(s=>s.rec).sort()")==['20181223','20190112'])
+    go(pg,'play-daily');H="[...document.querySelectorAll('.g-opt')].map(o=>o.textContent)"
+    for q,w in(('paranoid','Paranoid (with G Herbo)'),('g herbo','(with G Herbo)'),('embarrassed','also called Embarrassed')):pg.fill('#g-q',q);h=pg.evaluate(H);ok('the game finds '+q,any(w in x for x in h),h)
 def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes
     import io,zipfile,struct,wave
     def wav(date,clock,secs=.8,hz=44100):
@@ -412,7 +417,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','folders','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','folders','names','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])
