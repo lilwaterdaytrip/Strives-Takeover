@@ -19,6 +19,18 @@
   const POST = `<a class="btn alt" href="https://github.com/${NEWS}/edit/${NEWSAT}" target="_blank" rel="noopener noreferrer">Post an update</a>`;
   W.page('news', {title:'News', render(root) { root.innerHTML = `<div class="flag"><h1>News</h1></div><div class="news" data-n="999">${newsList(999)}</div><div class="acts">${POST}</div>`; askNews(); }});
 
+  // ---- Group buys: from buys.js, read fresh from GitHub once per visit like the news ----
+  const BUYSAT = 'wrld-draft/buys.js', inside = t => t.slice(t.indexOf('String.raw`')+11, t.lastIndexOf('`')); let buyText = window.BUYS || '', askedBuys = false;
+  const buyList = () => { const now = new Date(), today = now.getFullYear()*1e4 + (now.getMonth()+1)*100 + now.getDate(); return buyText.replace(/\r/g,'').split(/^## +/m).slice(1).map(b => { const [t, ...rest] = b.split('\n'), x = {t:t.trim(), b:[]}; for (const l of rest) { const m = l.match(/^\s*(goal|raised|ends|by|link|done):\s*(.*)$/i); m ? x[m[1].toLowerCase()] = m[2].trim() : x.b.push(l); } x.b = x.b.join('\n').trim();
+    x.end = /^\d{4}-\d\d-\d\d$/.test(x.ends) && W.MON[x.ends.slice(5,7)-1] ? x.ends.replace(/-/g,'') : ''; x.over = /^y/i.test(x.done) || !!x.end && +x.end < today; return x; }).filter(x => x.t); };
+  const cash = t => parseFloat((t||'').replace(/[^\d.]/g,'')) * (/\dk\b/i.test(t) ? 1000 : 1) || 0;
+  const buyCard = x => { const goal = cash(x.goal), has = cash(x.raised), part = goal ? Math.min(1, has/goal) : 0;
+    return `<article class="buy"><h3>${esc(x.t)}</h3>${goal && x.raised ? `<div class="b-bar" style="--w:${part}"></div>` : ''}<p>${[x.raised && `<b>${esc(x.raised)}</b> raised${x.goal ? ` of ${esc(x.goal)}` : ''}`, !x.raised && x.goal && `Goal ${esc(x.goal)}`, x.end && `${x.over ? 'Ended' : 'Ends'} ${date(x.end)}`, x.by && `Run by ${esc(x.by)}`].filter(Boolean).map(l => `<span>${l}</span>`).join('')}</p>${x.b ? `<p class="n-txt">${linked(x.b)}</p>` : ''}${!x.over && /^https:\/\/\S+$/.test(x.link) ? `<div class="acts"><a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">Go to the group buy</a></div>` : ''}</article>`; };
+  W.page('buys', {title:'Group buys', render(root) {
+    const draw = () => { const l = buyList(), on = l.filter(x => !x.over), off = l.filter(x => x.over); root.innerHTML = `<div class="flag"><h1>Group buys</h1></div><p class="sub">Group buys the community has going right now.</p>${on.length ? `<div class="buys">${on.map(buyCard).join('')}</div>` : '<p class="b-none">No group buys right now. When one starts, it shows up here.</p>'}${off.length ? `<section class="b-off"><h2>Finished</h2><div class="buys">${off.map(buyCard).join('')}</div></section>` : ''}<p class="sub b-note">999 WRLD doesn’t run these or hold anyone’s money. Know who you’re paying before you join one.</p><div class="acts"><a class="btn alt" href="https://github.com/${NEWS}/edit/${BUYSAT}" target="_blank" rel="noopener noreferrer">Add a group buy</a></div>`; };
+    draw(); if (!askedBuys) { askedBuys = true; fetch(`https://raw.githubusercontent.com/${NEWS}/${BUYSAT}`, {priority:'low', referrerPolicy:'no-referrer', credentials:'omit'}).then(r => r.ok ? r.text() : '').then(t => { if (!t.includes('String.raw`')) return; const now = inside(t); if (now.trim() !== buyText.trim()) { buyText = now; if (W.now === 'buys') draw(); } }).catch(() => {}); }
+  }});
+
   // ---- Home ----
   let pick = null, lucky = true; // the song in the band, remembered between visits. lucky: it was drawn at random
   const draft = L => { const p = full() ? L.filter(best) : L; return (p.length ? p : L)[Math.floor(Math.random()*(p.length || L.length))]; };
@@ -89,7 +101,7 @@
     const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
     const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), recOf = x => x.s?.rec || '', lastOf = x => x.out && x.s ? last(x.s) : '', sorts = {added:(a,b) => a.added > b.added ? -1 : a.added < b.added ? 1 : byEra(a,b), rec:(a,b) => !recOf(a)-!recOf(b) || (pad(recOf(a)) < pad(recOf(b)) ? -1 : pad(recOf(a)) > pad(recOf(b)) ? 1 : byEra(a,b)), new:(a,b) => lastOf(a) > lastOf(b) ? -1 : lastOf(a) < lastOf(b) ? 1 : byEra(a,b), az:(a,b) => abc.compare(a.t, b.t), len:(a,b) => lenOf(b)-lenOf(a)};
     const right = x => `${x.kind === 'song' || x.kind === 'edit' && lenOf(x) ? `<span class="st">${leaks ? dayOf(x.added) : ''}</span> ${x.f?.est ? 'About ' : ''}${time(lenOf(x))}` : (leaks && x.added ? `<span class="st">${dayOf(x.added)}</span> ` : '') + mb(x.f.size)}`;
-    const line = (x, i) => x.head ? `<h2 class="s-era">${esc(x.head)} <small>${x.n.toLocaleString()}</small></h2>` : fileRow(x, right(x)) + (x.f && PLAY.test(x.f.name) ? `<button type="button" class="s-go" data-i="${i}" aria-label="Play ${esc(x.t)}"></button>` : '') + (x.s && x.f ? heart(x.s) : '');
+    const line = (x, i) => x.head ? `<h2 class="s-era">${esc(x.head)} <small>${x.n.toLocaleString()}</small></h2>` : fileRow(x, right(x)) + (x.f && PLAY.test(x.f.name) ? `<button type="button" class="s-go" data-i="${i}" aria-label="Play ${esc(x.t)}"></button>` : isZip(x.f) ? `<button type="button" class="s-go" data-i="${i}" aria-label="Play the whole session, ${esc(x.t)}"></button>` : '') + (x.s && x.f ? heart(x.s) : '');
     function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = Math.max(0, v0-8), b = Math.min(L.length, v1+8), html = (i, j) => L.slice(i, j).map((x, n) => `<div style="transform:translateY(${(i+n)*ROW}px)">${line(x, i+n)}</div>`).join('');
       if (from < 0 || a >= to || b <= from) box.innerHTML = html(a, b); // otherwise keep the rows that stay and only draw the new ones
       else { for (let i = from; i < a; i++) box.firstChild.remove(); for (let i = to; i > b; i--) box.lastChild.remove(); if (a < from) box.insertAdjacentHTML('afterbegin', html(a, from)); if (b > to) box.insertAdjacentHTML('beforeend', html(to, b)); }
@@ -99,7 +111,7 @@
       if (sf.by !== 'era') L.sort(sorts[sf.by]); else { const g = []; let e = null, h; for (const x of L) { if (x.era !== e) { e = x.era; g.push(h = {head:W.eras[eraNo[e]]?.name || 'No era', n:0}); } h.n++; g.push(x); } L = g; }
       box.style.height = L.length*ROW + 'px'; $('s-n').textContent = n ? (n === from0.length ? n.toLocaleString() : `${n.toLocaleString()} of ${from0.length.toLocaleString()}`) + (full() ? ' files' : ' songs') : other ? `Nothing here, but ${other} has a match.` : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set(leaks ? 'leaks' : 'songs3', sf); }
     if ($('s-play')) $('s-play').onclick = () => playFiles(L);
-    box.onclick = ev => { const b = ev.target.closest('.s-go'); if (b) playFiles(L, L[b.dataset.i]); };
+    box.onclick = ev => { const b = ev.target.closest('.s-go'), x = b && L[b.dataset.i]; if (x) isZip(x.f) ? playSession(x.f, b) : playFiles(L, x); };
     W.onlens?.add(run);
     const sc = () => { if (!raf) raf = requestAnimationFrame(view); };
     $('s-q').oninput = e => { sf.q = e.target.value; run(); }; if ($('s-lists')) $('s-lists').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { sf.list = b.dataset.l; run(); } }; [['s-era','era'],['s-by','by']].forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
@@ -181,6 +193,12 @@
   // ---- Files from the comp, on each song page ----
   const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
   const GROUPS = [['song','Versions'],['edit','Session edits'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
+  const isZip = f => f?.kind === 'session' && /\.zip$/i.test(f.name);
+  async function playSession(f, b) { // the button itself says what is going on
+    if (b.getAttribute('aria-busy') === 'true') return; const round = b.classList.contains('s-go'), was = b.textContent; b.setAttribute('aria-busy', 'true'); if (!round) b.textContent = 'Opening';
+    try { await W.session.play(f); if (!round) b.textContent = was; } catch (e) { const small = round && b.parentElement.querySelector('small'); if (small) small.textContent = e.message; else b.textContent = /takes/.test(e.message) ? 'No takes inside' : 'Try again'; }
+    b.removeAttribute('aria-busy');
+  }
   const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, cf:f, ext:f.name.split('.').pop().toLowerCase(), load:(p, part) => W.comp.load(f, p, part)});
   const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended|\blive\b/i.test(a.ver)-/extended|\blive\b/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => f.kind !== 'edit' && PLAY.test(f.name));
   function playSongs(songs, from) { // plays the best version of each, starting at one of them
@@ -189,8 +207,8 @@
   }
   function playFiles(l, from) { const p = l.filter(x => x.f && PLAY.test(x.f.name)); if (p.length) W.player?.play(p.map(x => track(x.f)), from ? Math.max(0, p.indexOf(from)) : 0); }
   W.best = best; W.playSongs = playSongs; W.playable = s => !!best(s);
-  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li>${k === 'song' || k === 'edit' ? `<b class="v-art">${sleeve(s, f)}<span>${esc(f.label)}</span></b>` : `<b>${esc(f.label)}</b>`}<span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
-  function onFile(s, root) { root.onclick = async ev => { const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
+  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li${isZip(f) ? ' class="v-zip"' : ''}>${k === 'song' || k === 'edit' ? `<b class="v-art">${sleeve(s, f)}<span>${esc(f.label)}</span></b>` : `<b>${esc(f.label)}</b>`}<span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span>${isZip(f) ? `<span class="v-do"><button class="btn" type="button" data-s="${f.id}">Play session</button>` : ''}<button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button>${isZip(f) ? '</span>' : ''}</li>`).join('')}</ul></section>` : ''; }).join(''); }
+  function onFile(s, root) { root.onclick = async ev => { const z = ev.target.closest('[data-s]'); if (z) return playSession(s.files.find(x => x.id === z.dataset.s), z); const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
       if (PLAY.test(f.name)) { const l = s.files.filter(x => x.kind === f.kind && PLAY.test(x.name)); W.player?.play(l.map(track), l.indexOf(f)); return; }
       b.disabled = true; try { const u = URL.createObjectURL(await W.comp.load(f, p => { b.textContent = Math.round(p*100)+'%'; })), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); b.textContent = 'Saved'; } catch { b.textContent = 'Try again'; } b.disabled = false; }; }
 
@@ -208,13 +226,14 @@
   // ---- Song ----
   W.page('song', {grows:true, title:a => W.byId.get(a)?.short || 'Song', render(root, a) {
     const s = W.byId.get(a); if (!s) { root.innerHTML = '<h1>That song isn’t here</h1><p>Press Search and try part of the title.</p>'; return; }
+    const zips = (s.files||[]).filter(isZip), zip = zips.find(f => /pro ?tools|audio files/i.test(f.name) && !/stems|trackouts|deliverables/i.test(f.name)) || zips[0];
     const e = era(s.recEra), n = waited(s), q = encodeURIComponent('Juice WRLD ' + s.short), i = W.line.indexOf(s);
     const near = i < 0 ? [] : W.line.slice(Math.max(0,i-3), i+4).filter(x => x !== s);
     if (s.est) W.comp.measure?.(s).then(ok => { const d = root.querySelector('#s-len'); if (ok && d && W.byId.get(a) === s && location.hash === '#song-' + a) d.textContent = time(s.len); });
     const f = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
     root.innerHTML = `<div class="stack"><div class="band song"><div class="back" aria-hidden="true"></div><div class="art lp pop">${disc(s)}${large(sleeve(s))}</div><div class="top"><p class="kicker">${isOut(s) ? 'Released' : 'Leak'}</p><h1 style="${fit(s.title)}">${esc(s.title)}</h1>
       <p>${n == null ? esc(status(s)[0].toUpperCase() + status(s).slice(1)) + '.' : n === 0 ? 'Recorded and released the same day.' : `He recorded it ${years(n)} before it came out.`}</p><p class="now-n" data-live="${s.id}"></p>
-      <div class="acts"><button class="btn" id="play" type="button" hidden>Play</button><button class="btn alt" id="mine" type="button" hidden>Play from my files</button>${!isOut(s) ? '' : `<a class="btn${best(s) ? ' alt' : ''}" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>`}${heart(s)}</div></div></div>
+      <div class="acts"><button class="btn" id="play" type="button" hidden>Play</button>${zip ? `<button class="btn alt" type="button" data-s="${zip.id}">Play the studio session</button>` : ''}<button class="btn alt" id="mine" type="button" hidden>Play from my files</button>${!isOut(s) ? '' : `<a class="btn${best(s) ? ' alt' : ''}" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a><a class="btn alt" href="https://music.apple.com/us/search?term=${q}" target="_blank" rel="noopener">Apple Music</a><a class="btn alt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>`}${heart(s)}</div></div></div>
       <dl>${f('Recorded', s.rec && date(s.rec))}${f('Released', s.rel && date(s.rel))}${f('Recorded in', `<a href="#era-${e.slug}">${esc(e.name)}</a>`)}${f('Came out on', s.project.rel && s.project.slug ? `<a href="#album-${s.project.slug}">${esc(s.project.name)}</a>` : esc(s.project.name))}${f('Studio', esc((s.studios||[]).join(' and ')))}${f('Engineer', esc((s.eng||[]).join(', ')))}${f('Length', s.len && `<span id="s-len">${s.est ? 'About ' : ''}${time(s.len)}</span>`)}${f('Tempo', s.bpm ? s.bpm + ' BPM' : '')}${f('Produced by', s.prod.map(p => `<a href="#person-${W.slug(p)}">${esc(p)}</a>`).join(', '))}</dl>
       ${fileList(s)}
       ${near.length ? `<section><h2>Recorded around the same time</h2><div class="cols">${near.map(x => row(x, x.rec ? date(x.rec) : time(x.len))).join('')}</div></section>` : ''}</div>`;

@@ -44,7 +44,9 @@ def gate(r):
     if q['uuid']!=L:return r.fulfill(json={'status':False,'code':'not_found'},headers=H)
     r.fulfill(json={'status':True,'data':{'parent':ids['Root'],'hasPassword':False} if 'info' in u else {'folders':folders,'files':files}},headers=H)
 def egest(r):
-    i=int(r.request.url.rsplit('/',1)[1]);iv=b'012345678901';r.fulfill(body=iv+AESGCM(FK.encode()).encrypt(iv,P[i],None),headers=H)
+    i=int(r.request.url.rsplit('/',1)[1])
+    if i>=len(P):return r.fulfill(status=404,headers=H)
+    iv=b'012345678901';r.fulfill(body=iv+AESGCM(FK.encode()).encrypt(iv,P[i],None),headers=H)
 LINK=f'https://app.filen.io/#/f/{L}%23{KEY}'
 if __name__=='__main__':
   with sync_playwright() as p:

@@ -367,7 +367,9 @@
     loading = false; told = ''; const old = url; url = URL.createObjectURL(b); audio.src = url; if (old) URL.revokeObjectURL(old);
     session(); if (wants) start(); paintBar(); changed();
   }
+  let lost = 0;
   function failed(why) {
+    if (cur.part && navigator.onLine !== false && ++lost < 4) { cache.delete(cur.id); const n = pick(1, true); if (n) return void play(n.t); } // one broken take doesn't end a session
     loading = wants = false; told = ''; cache.delete(cur.id);
     err = why === 'NotSupportedError' ? `This browser can't play this ${cur.ext ? cur.ext + ' ' : ''}file.` : why === 'NotFoundError' ? 'This file has moved or been deleted.' : why === 'NotAllowedError' ? `The browser needs your OK to read ${rootName}.` : cur instanceof Local ? "This file couldn't be read." : navigator.onLine === false ? "You're offline, so this song can't load." : "This song didn't load.";
     unload(); paintBar(); changed();
@@ -381,7 +383,7 @@
   const good = t => t.ok !== false;
   function pick(by, auto) { // what comes next, without going there
     let list = queue, i;
-    if (shuffle) {
+    if (shuffle && !queue.inOrder) { // a studio session always plays in the order it was recorded
       if (!bag) { bag = queue.filter(good); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
         const at = bag.findIndex(t => same(t, cur)); if (at >= 0) { const t = bag[at]; bag[at] = bag[0]; bag[0] = t; } bagAt = at >= 0 ? 0 : -1; }
       else if (!same(bag[bagAt], cur)) { const at = bag.findIndex(t => same(t, cur)); if (at >= 0) { bag.splice(at, 1); if (at <= bagAt) bagAt--; } bag.splice(++bagAt, 0, cur); }
@@ -389,7 +391,7 @@
     } else i = list.findIndex(t => same(t, cur));
     if (i < 0 && by < 0) i = 0;
     for (let n = 0; n < list.length; n++) {
-      i += by;
+      i += by; if (list.growing && (i < 0 || i >= list.length)) return null;
       if (i >= list.length || i < 0) { if (auto && repeat === 'off') return null; i = (i + list.length) % list.length; }
       if (good(list[i])) return {t:list[i], i};
     }
@@ -398,12 +400,14 @@
   function step(by, auto) {
     if (!cur) return;
     if (by < 0 && audio.currentTime > 3) { seekTo(0); return; }
-    const n = pick(by, auto); if (!n) return paintBar();
-    if (shuffle) bagAt = n.i;
+    const n = pick(by, auto);
+    if (!n && by > 0 && queue.growing) { const q = queue, was = cur; told = 'Loading'; paintBar(); q.growing.then(() => { if (queue !== q || cur !== was) return; told = ''; step(by, auto); }); return; } // the next take is still being looked up
+    if (!n) return paintBar();
+    if (shuffle && !queue.inOrder) bagAt = n.i;
     if (same(n.t, cur) && url) { seekTo(0); if (!loading) start(); } else play(n.t);
   }
   function ahead() { // five seconds in, get the next one ready
-    if (aheadId || (stream && !stream.blob) || audio.currentTime < 5 || repeat === 'one' || !url) return;
+    if (aheadId || (stream && !stream.blob) || audio.currentTime < (cur?.part ? .1 : 5) || repeat === 'one' || !url) return;
     const n = pick(1, true); aheadId = n && !same(n.t, cur) ? n.t.id : 'none';
     if (aheadId !== 'none') fetchTrack(n.t).catch(() => {});
   }
@@ -474,7 +478,7 @@
   }
   audio.addEventListener('timeupdate', () => { ahead(); tick(); feed(); });
   audio.addEventListener('waiting', () => { if (!stream || loading) return; if (stream.dead) return failed(stream.dead); told = 'Loading'; paintBar(); }); // the music caught up with the download
-  audio.addEventListener('playing', () => { if (told === 'Loading' && !loading) { told = ''; paintBar(); } });
+  audio.addEventListener('playing', () => { lost = 0; if (told === 'Loading' && !loading) { told = ''; paintBar(); } });
   audio.addEventListener('error', () => { if (!url) return; stream ? hold(audio.currentTime) : failed('NotSupportedError'); });
   audio.addEventListener('seeked', () => { tick(true); where(); });
   audio.addEventListener('durationchange', () => { const d = span(), ok = isFinite(d) && d > 0; bar.seek.disabled = !ok; bar.seek.max = ok ? Math.ceil(d) : 1; bar.t1.textContent = ok ? W.time(d) || '0:00' : '0:00'; tick(true); where(); });
@@ -640,7 +644,7 @@
   W.songLoading = () => loads.size > 0;
   W.player = {
     play(tracks, index = 0) { const t = tracks[index]; if (!t) return; queue = tracks; queueOf = null; bag = null; if (same(t, cur) && url) { cur = t; paintBar(); if (audio.paused) start(); } else play(t); },
-    current: () => cur, onchange:heard, audio,
+    current: () => cur, queue: () => queue, onchange:heard, audio,
   };
   (window.requestIdleCallback || (f => setTimeout(f, 300)))(boot); // so song pages know about his files without opening this page
 })();

@@ -49,19 +49,19 @@
   // ---- Real song lengths ----
   // An mp3 says how long it is in its first frame, after any cover art. Reading just those bytes takes two tiny requests a song, once.
   const MB = 1048576, ivs = new Map(); let lens = {}, lensRun = 0;
-  async function bytes(file, chunk, a, b) { // part of one stored piece, still encrypted
+  async function bytes(file, chunk, a, b, priority = 'low') { // part of one stored piece, still encrypted
     const [id,,,,, region, bucket] = file.raw;
     for (let t = 0;; t++) try {
-      const r = await fetch(`${EGEST[t%2]}/${region}/${bucket}/${id}/${chunk}`, {headers:{Range:`bytes=${a}-${b}`}, priority:'low'}); if (!r.ok) throw Error(r.status);
+      const r = await fetch(`${EGEST[t%2]}/${region}/${bucket}/${id}/${chunk}`, {headers:{Range:`bytes=${a}-${b}`}, priority}); if (!r.ok) throw Error(r.status);
       if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
       const rd = r.body.getReader(), out = new Uint8Array(b+1); let n = 0; // the range was ignored, so stop the download once we have enough
       while (n <= b) { const {done, value} = await rd.read(); if (done) break; out.set(value.subarray(0, b+1-n), n); n += value.length; }
       rd.cancel().catch(() => {}); return out.slice(a, Math.min(n, b+1));
     } catch (e) { if (t) throw e; }
   }
-  async function peek(file, at, n) { // GCM is counter mode underneath, so any stretch can be opened without the rest
+  async function peek(file, at, n, rush) { // GCM is counter mode underneath, so any stretch can be opened without the rest
     const key = file.raw[7], ver = file.raw[8], c = Math.floor(at/MB), off = at % MB, from = off - off%16, to = Math.min(off+n, MB), first = !from;
-    const [b, far] = await Promise.all([bytes(file, c, first ? 0 : 12+from, 11+to), first ? null : ivs.get(file.id+c) || bytes(file, c, 0, 11)]), iv = first ? b.slice(0,12) : far; if (first) ivs.set(file.id+c, iv);
+    const [b, far] = await Promise.all([bytes(file, c, first ? 0 : 12+from, 11+to, rush), first ? null : ivs.get(file.id+c) || bytes(file, c, 0, 11, rush)]), iv = first ? b.slice(0,12) : far; if (first) ivs.set(file.id+c, iv);
     const ctr = new Uint8Array(16); ctr.set(iv); new DataView(ctr.buffer).setUint32(12, 2 + from/16);
     const k = await crypto.subtle.importKey('raw', ver === 3 ? unhex(key) : te.encode(key), 'AES-CTR', false, ['decrypt']);
     return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CTR', counter:ctr, length:32}, k, first ? b.subarray(12) : b)).subarray(off-from);

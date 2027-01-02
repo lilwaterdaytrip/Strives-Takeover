@@ -339,6 +339,49 @@ def streamwav(br):stream(br,True)
 def streamwav_(pg,bar,seekbar):
     pg.evaluate('net.delay=400;net.log=[];window.T0=performance.now()');row(pg,'Early Wave');pg.wait_for_function("document.querySelector('.f-name').textContent==='Early Wave'&&!au.paused&&au.currentTime>0&&au.duration<60",timeout=9000);ok('wav starts on its opening',True,pg.evaluate('Math.round(performance.now()-T0)+" ms, "+net.log.length+" of 23 pieces asked for"'));pg.wait_for_timeout(300);ok('wav shows its full length',pg.evaluate(bar)[1]=='2:16',pg.evaluate(bar));pg.wait_for_function('au.duration>130',timeout=25000);t=pg.evaluate('au.currentTime');pg.wait_for_timeout(500);ok('whole wav takes over in place',pg.evaluate('au.currentTime')>=t>1 and not pg.evaluate('au.paused'),t)
     pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','early');pg.wait_for_timeout(300);pg.evaluate('net.delay=900;net.log=[]');row(pg,'Early Song');pg.wait_for_function('!au.paused&&au.currentTime>0');pg.evaluate('net.fail=true');seekbar(150);pg.wait_for_selector('.f-bad',timeout=12000);ok('lost connection says so',True,pg.inner_text('.f-fail span'));pg.evaluate('net.fail=false;net.delay=0');pg.click('.f-fail button');pg.wait_for_function('!au.paused&&au.currentTime>0');ok('try again works',True)
+def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes
+    import io,zipfile,struct,wave
+    def wav(date,clock,secs=.8,hz=44100):
+        b=io.BytesIO();w=wave.open(b,'wb');w.setparams((1,2,hz,0,'NONE',''));w.writeframes(os.urandom(int(hz*secs)*2));w.close();d=b.getvalue()
+        if date:x=(b'\0'*320+date.encode().ljust(10,b'\0')+clock.encode()+b'\0'*264);d=d[:12]+b'bext'+struct.pack('<I',len(x))+x+d[12:]
+        return d
+    b=io.BytesIO();z=zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED);A='S/Audio Files/'
+    for n,date,clock in(('Mic_01','2018-07-1','23:58:00'),('Mic_02','2018-07-1','23:59:30'),('Mic.02_03','2018-07-1','00:04:00'),('Mic_10','2018-07-1','00:09:00'),('Mic.03_10','2018-07-1','00:08:00'),('Adlib_01','2018-07-1','23:59:00'),('Adlib_02','2018-07-1','00:05:00'),('Mic-VariFi_04','2018-07-1','23:58:30'),('Beat 150 BPM_01','2018-07-1','23:50:00')):z.writestr(A+n+'.wav',wav(date,clock))
+    z.writestr('S/Bounced Files/mix_01.wav',wav('2018-07-1','22:00:00'));z.writestr('S/song.ptx',b'x'*3000000);z.writestr('__MACOSX/S/Audio Files/._Mic_01.wav',b'x'*30000);z.close();Z=b.getvalue()
+    i=Z.index(b'Mic.02_03.wav')+13;Z=Z[:i+700]+b'\xff'*40+Z[i+740:] # the fourth take is damaged
+    def serve(r):
+        c=int(r.request.url.rsplit('/',1)[1]);iv=b'012345678901';d=iv+AESGCM(FK.encode()).encrypt(iv,Z[c<<20:(c+1)<<20],None);m=re.match(r'bytes=(\d+)-(\d+)',r.request.headers.get('range',''));h={**H}
+        r.fulfill(status=206,body=d[int(m[1]):int(m[2])+1],headers=h) if m else r.fulfill(body=d,headers=h)
+    pg=page(br);connect(pg);u=pg.evaluate("n=>{const f=W.comp.files.find(f=>f.name=='Old Me (ProTools).zip');f.size=f.raw[3]=n;return[f.id,f.song.id]}",len(Z));pg.context.route(f'https://egest.filen.*/**/{u[0]}/*',serve)
+    pg.evaluate("window.said=[];W.player.onchange.add(t=>{if(said.at(-1)!==t.title+'|'+t.sub)said.push(t.title+'|'+t.sub)});addEventListener('unhandledrejection',e=>console.error('REJECT '+e.reason));location.hash='song-"+u[1]+"'");pg.wait_for_selector('.band [data-s]')
+    ok('session has play and save',pg.locator('.v-zip button').all_inner_texts()==['Play session','Save'],pg.locator('.v-zip button').all_inner_texts());pg.evaluate("localStorage.setItem('x',1)");pg.click('.band [data-s]');pg.wait_for_function('said.length>=7',timeout=12000);pg.wait_for_function('au.paused&&au.ended',timeout=5000)
+    q=pg.evaluate("W.player.queue().map(t=>t.take.file)");ok('every take in the order it was recorded',q==['Mic_01.wav','Adlib_01.wav','Mic_02.wav','Mic.02_03.wav','Adlib_02.wav','Mic.03_10.wav','Mic_10.wav'],q)
+    s=pg.evaluate('said');ok('says which take and when',s[0]=='Old Me, take 1 of 7|July 2018, 11:58 PM' and s[-1]=='Old Me, take 7 of 7|July 2018, 12:09 AM',[s[0],s[-1]]);ok('goes past a broken take and stops at the end',not pg.evaluate("document.querySelector('.f-bar').classList.contains('f-bad')"))
+    press(pg,'shuffle');pg.click('.v-zip [data-s]');pg.wait_for_function("said.at(-1).includes('take 2 of 7')",timeout=8000);ok('shuffle leaves a session in order',True);press(pg,'shuffle')
+    pg.evaluate("location.hash='songs'");pg.click('#s-lists [data-l=session]');pg.wait_for_timeout(200);ok('play button on each session',pg.locator('#s-list .s-go').count()>=3);pg.locator('#s-list .s-go').last.click();pg.wait_for_function("/Couldn.t open it/.test(document.querySelector('#s-list').innerText)",timeout=9000);ok('a zip that will not open says so',True)
+    pg.evaluate("location.hash='files'");pg.wait_for_selector('.f-row .f-hit');row(pg,'beat');playing(pg);pg.wait_for_timeout(300);ok('a normal song plays after a session',now(pg).startswith('beat'),now(pg))
+def buys(br):
+    T="""
+## Open <b>one</b>
+goal: $5,000
+raised: $1,250
+ends: 2999-02-14
+by: Someone
+link: https://example.com/a
+Two lines
+of words
+
+## Bad link
+link: javascript:alert(1)
+
+## Old one
+ends: 2020-01-01
+link: https://example.com/b
+"""
+    for w,h in((1280,860),(390,844)):
+        pg=page(br,w,h);pg.route('https://raw.githubusercontent.com/**',lambda r:r.fulfill(status=404,body=''));pg.evaluate("location.hash='buys'");pg.wait_for_selector('.b-none');ok(f'says there are none {w}','No group buys right now' in pg.inner_text('#page'));ok(f'in the menu, nothing sticks out {w}',pg.is_visible('nav a[href="#buys"]') and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'));pg.screenshot(path=OUT+f'buys-none-{w}.png')
+        pg=page(br,w,h);pg.route('https://raw.githubusercontent.com/**/buys.js',lambda r:r.fulfill(body='window.BUYS = String.raw`'+T+'`;',headers={'access-control-allow-origin':'*'}));pg.evaluate("location.hash='buys'");pg.wait_for_selector('.b-off')
+        ok(f'current and finished are split {w}',pg.locator('.buys').first.locator('h3').all_inner_texts()==['Open <b>one</b>','Bad link'] and pg.locator('.b-off h3').all_inner_texts()==['Old one']);ok(f'only real links, none on finished {w}',pg.locator('.buy .btn').count()==1 and pg.get_attribute('.buy .btn','href')=='https://example.com/a');ok(f'bar is a quarter full {w}',pg.get_attribute('.b-bar','style')=='--w:0.25');pg.screenshot(path=OUT+f'buys-{w}.png')
 def double(br): # index.html opened straight from the disk
     u=pathlib.Path(__file__).resolve().parent.parent.joinpath('index.html').as_uri();pg=page(br,url=u);ok('fonts load',pg.evaluate("document.fonts.ready.then(()=>[...document.fonts].map(f=>f.family+' '+f.status))"),pg.evaluate("[...document.fonts].map(f=>f.family+' '+f.status)"))
     connect(pg,'sample song 55');row(pg,'Sample');playing(pg);ok('connects and plays',True);pg.reload();pg.wait_for_function('W.comp.connected',timeout=8000);ok('comp remembered',True)
@@ -353,7 +396,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

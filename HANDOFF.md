@@ -22,6 +22,8 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Home: a welcome (what the site is, four places to go; the text is `DO` and `welcome` in `pages.js`), then news and the 12 newest leaks, a smaller random song, then longest in the vault. The song timeline and its skyline version are out, and so is On this day: the owner does not want them back
 - Leaks: only what leaked since `SINCE` in `pages.js` (December 29, 2026, the owner's cut-off), newest first, with the studio sessions of those songs. Dates and exceptions are in `leaks.js`. Sessions show a zip picture, never a cover. Also Albums with singles, Saved (hearts)
 - News on Home and `#news`: posts live in `news.js`, one `## date headline` block each. The site also reads the copy on GitHub once per visit, from `wrld-draft` (change `NEWSAT` in `pages.js` if the branch changes). If the repo goes private that read fails and only the copy shipped with the site shows
+- Whole studio sessions play from `sessions.js`, on the song page and in the Studio sessions list. Only the zip's list and the takes being played are fetched, never the zip. Takes are the numbered recordings; beats, bounces, fades and effect renders are left out. Each track goes by its take numbers and the recording times inside the WAVs merge the tracks (some files lost the last digit of the day, so a big jump back means midnight). Zip dates are not used for order: many zips were remade later. 228 of the 235 sessions checked have takes; finished stems and a few Logic or Ableton ones don't, and say so
+- Group buys: `#buys`, from `buys.js`, one `## name` block each, read fresh from GitHub like the news. Past the end date they move to Finished
 - Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
 - Also, eras, people, song pages, search on Ctrl K
 - Games: daily song, practice, higher or lower, put in order, blind ranking
@@ -57,7 +59,9 @@ How it was put online, in case it has to be done again:
 4. Put that address in `SERVER` at the top of `live.js`, so a copy opened from a computer uses it too
 
 ## Future ideas
-- Play an entire studio session, with its takes in the order Juice recorded them. Not started. The sessions are zips of Pro Tools and other project files, some over 1 GB, so first check whether the audio files inside carry usable recording times or take numbers, and whether they can be read without downloading the whole zip
+- A page of the songs that haven't leaked. Waiting for the owner's spreadsheet of them; don't start before it arrives
+- Grail lists: each person makes their own list of most wanted songs, picking only from those unleaked songs. Same spreadsheet
+- Media on the site (the owner will say what kind)
 - A Discord bot that connects to the website and pulls its data straight from it (songs, leaks, live counts). Not started. The song facts are built in the browser today, so the site first needs addresses the bot can read them from
 
 ## Waiting on the owner

@@ -44,5 +44,5 @@ dialog .field{position:sticky;top:0;border-width:0 0 2px;min-height:58px;font-si
 dialog .hits{padding:8px}dialog .hits>a[data-on]{background:var(--panel)}dialog .none{padding:20px 12px}
 @media (hover:hover){.row:hover,.btn.alt:hover,.g-rest a:hover{background:var(--line)}nav a:hover{color:var(--ink)}.save:hover{color:var(--hot)}}
 @media(max-width:1120px){:root{--head:0px}header{position:static;height:auto;flex-wrap:wrap;padding-block:8px 6px}header .logo{margin-inline-end:auto}nav{order:5;flex-basis:100%;margin:0;justify-content:space-between}}
-@media(max-width:700px){nav{display:grid;grid-template-columns:repeat(5,auto);gap:0 8px;justify-content:space-between}nav a{font-size:21px}}
+@media(max-width:700px){nav{display:grid;grid-template-columns:repeat(6,auto);gap:0 6px;justify-content:space-between}nav a{font-size:min(19px,4.9vw)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
