@@ -31,7 +31,7 @@ select.field{appearance:auto}select.field option{background:#fff;color:#111}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:30px 24px}.tiles.small{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:22px 18px;margin-top:16px}
 .tiles a{display:block;text-decoration:none;content-visibility:auto;contain-intrinsic-size:auto 220px}.tiles b{display:block;margin-top:10px;font-weight:700;font-size:18px;line-height:1.25;overflow-wrap:anywhere}.tiles.small b{font-size:16px}
 @media(max-width:760px){.sbar #s-q{grid-column:1/-1}}
-.list{border-top:2px solid var(--ink)}.list .row{border-bottom:1px solid var(--line);padding-inline:0}.hearts{margin-top:18px}.hearts>div{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center}
+.list{border-top:2px solid var(--ink)}.list .row{border-bottom:1px solid var(--line);padding-inline:0}.hearts{margin-top:18px}.hearts .s-go{position:static}.hearts>div{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center}
 @media(hover:hover){.tiles a:hover b{text-decoration:underline;text-decoration-color:var(--hot);text-decoration-thickness:3px;text-underline-offset:4px}}
 @media(max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}.tiles.small{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px}}
 .v-art{display:flex;align-items:center;gap:14px}.v-art .sleeve{width:48px;height:48px;flex:none}.vers .v-art span{text-align:start}

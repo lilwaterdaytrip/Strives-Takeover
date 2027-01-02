@@ -111,13 +111,21 @@
   // ---- Albums ----
   const onAlbum = p => W.all.filter(s => s.project === p), albums = () => W.projects.filter(p => p.rel).map(p => [p, onAlbum(p)]).filter(x => x[1].length);
   const coverOf = l => sleeve(l.find(s => W.cover?.(s)) || l[0]), tile = (href, art, t, sub) => `<a href="${href}">${art}<b>${esc(t)}</b><small>${sub}</small></a>`;
+  const xArt = x => sleeve(x.files[0].song || {id:'f-'+x.files[0].id, recEra:x.files[0].era || 'POST'}, x.files[0]), xSlug = x => 'extended-'+W.slug(x.name), extended = () => full() ? W.comp.extended : [];
   W.page('albums', {grows:true, title:'Albums', render(root) {
     const singles = W.all.filter(s => isOut(s) && s.project.slug === 'singles-and-features').sort((a, b) => a.rel > b.rel ? -1 : 1);
     root.innerHTML = `<div class="stack"><div class="flag"><h1>Albums</h1><p>${albums().length}</p></div><div class="tiles">${albums().sort((a, b) => a[0].rel > b[0].rel ? -1 : 1).map(([p, l]) => tile('#album-'+p.slug, `<span class="lp">${disc({id:'', recEra:p.era})}${large(coverOf(l)).replace('640x640bb', '400x400bb')}</span>`, p.name, `${p.rel.slice(0,4)}, ${l.length} song${l.length > 1 ? 's' : ''}`)).join('')}</div>
+      ${extended().length ? `<section id="extended"><h2>Extended versions</h2><p class="sub">Session edits with more at the end. They don’t count as songs or as an era.</p><div class="tiles">${extended().map(x => tile('#album-'+xSlug(x), `<span class="lp">${disc({id:'', recEra:x.files[0].era || 'POST'})}${large(xArt(x)).replace('640x640bb', '400x400bb')}</span>`, x.name, `${x.files.length} track${x.files.length > 1 ? 's' : ''}`)).join('')}</div></section>` : ''}
       ${singles.length ? `<section><h2>Singles and features</h2><div class="tiles small">${singles.map(s => tile('#song-'+s.id, sleeve(s), s.short, s.rel.slice(0,4))).join('')}</div></section>` : ''}</div>`;
   }});
   const albumAt = a => W.projects.find(p => p.slug === a && p.rel);
-  W.page('album', {grows:true, title:a => albumAt(a)?.name || 'Album', render(root, a) {
+  W.page('album', {grows:true, title:a => albumAt(a)?.name || extended().find(x => xSlug(x) === a)?.name || 'Album', render(root, a) {
+    const x = extended().find(x => xSlug(x) === a);
+    if (x) {
+      const l = x.files.map(f => ({f, s:f.song, t:f.label, era:f.era, out:false, kind:'edit'})), min = Math.round(l.reduce((n, x) => n + (x.f.len||0), 0)/60);
+      root.innerHTML = `<div class="stack"><div class="band song"><div class="back" aria-hidden="true"></div><div class="art lp pop">${disc({id:'', recEra:x.files[0].era || 'POST'})}${large(xArt(x))}</div><div class="top"><p class="kicker">Extended versions</p><h1 style="${fit(x.name)}">${esc(x.name)}</h1><p>${l.length} track${l.length > 1 ? 's' : ''}, ${min} min</p><div class="acts"><button class="btn" type="button" id="a-play">Play album</button><a class="btn alt" href="#albums">All albums</a></div></div></div><div class="list hearts">${l.map((x, i) => `<div>${fileRow(x, `${x.f.est ? 'About ' : ''}${time(x.f.len||0)}`)}<button type="button" class="s-go" data-i="${i}" aria-label="Play ${esc(x.t)}"></button></div>`).join('')}</div></div>`;
+      backdrop(); root.onclick = ev => { const b = ev.target.closest('.s-go'); if (b) playFiles(l, l[b.dataset.i]); else if (ev.target.closest('#a-play')) playFiles(l); }; return () => { root.onclick = null; };
+    }
     const p = albumAt(a), l = p ? onAlbum(p) : []; if (!l.length) { root.innerHTML = '<h1>That album isn’t here</h1><p><a href="#albums">See every album</a></p>'; return; }
     const min = Math.round(l.reduce((n, s) => n + (s.len||0), 0)/60);
     root.innerHTML = `<div class="stack"><div class="band song"><div class="back" aria-hidden="true"></div><div class="art lp pop">${disc({id:'', recEra:p.era})}${large(coverOf(l))}</div><div class="top"><p class="kicker">Album</p><h1 style="${fit(p.name)}">${esc(p.name)}</h1><p>${date(p.rel)}, ${l.length} song${l.length > 1 ? 's' : ''}, ${min} min</p><div class="acts">${l.some(best) ? '<button class="btn" type="button" id="a-play">Play album</button>' : ''}<a class="btn alt" href="#era-${era(p.era).slug}">${esc(era(p.era).name)} era</a></div></div></div><div class="list">${l.map(s => row(s)).join('')}</div></div>`;
@@ -174,7 +182,7 @@
   const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
   const GROUPS = [['song','Versions'],['edit','Session edits'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
   const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, cf:f, ext:f.name.split('.').pop().toLowerCase(), load:(p, part) => W.comp.load(f, p, part)});
-  const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended|\blive\b/i.test(a.ver)-/extended|\blive\b/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
+  const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended|\blive\b/i.test(a.ver)-/extended|\blive\b/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => f.kind !== 'edit' && PLAY.test(f.name));
   function playSongs(songs, from) { // plays the best version of each, starting at one of them
     const l = songs.map(s => [s, best(s)]).filter(x => x[1]); if (!l.length) return false;
     W.player?.play(l.map(x => track(x[1])), from ? Math.max(0, l.findIndex(x => x[0] === from)) : 0); return true;

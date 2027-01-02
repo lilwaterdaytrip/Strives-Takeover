@@ -107,8 +107,8 @@
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
   // words in brackets that mean "another version of the same song"
   // Extended versions are session edits of real songs, so they never become songs themselves. An "Extended Edition" is a released album.
-  const isEdit = f => !/1\. Released Disc/.test(f.dir) && (/\bextended\b(?! edition)/i.test(f.dir) || /[\(\[{][^)\]}]*\bextended\b/i.test(f.name));
-  const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
+  const EXT = /\bextended\b(?! edition)|[\(\[{]ext\.?[\)\]}]/i, isEdit = f => EXT.test(f.name) || !/1\. Released Disc/.test(f.dir) && EXT.test(f.dir);
+  const VER = /\s*[\(\[{](?:v\d[\w.]*|ext(?:ended[^)\]}]*|\.)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$|(?:\s+-)?\s+extended(?: (?:outro|version|mix|cut))?$/gi;
   const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').replace(/([a-z])_([a-z]{1,2})\b/gi,"$1'$2").trim();
   const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
   const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
@@ -164,6 +164,7 @@
     for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
     for (const f of files) { f.era ||= (f.kind === 'inst' ? '' : eraOf(f.dir)) || f.song?.era || '';
       if ((f.kind === 'song' || f.kind === 'edit') && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
+    C.extended = [...files.reduce((m, f) => f.kind === 'edit' && EXT.test(f.dir) ? m.set(f.dir, [...m.get(f.dir) || [], f]) : m, new Map())].map(([d, l]) => ({name:d.split('/').pop().replace(/^\d+\.\s*/,''), files:l.sort((a, b) => (a.song ? all.indexOf(a.song) : 1e9) - (b.song ? all.indexOf(b.song) : 1e9))})); // extended albums: to listen to, never counted as songs or albums
     C.files = files; return all;
   }
 
