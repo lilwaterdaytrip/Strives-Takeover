@@ -1886,4 +1886,5 @@ window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924
 2. Unreleased Discography/9. Death Race For Love (Sessions)/Servin' (v1).mp3|20190209|170|Dre Moon|164||
 2. Unreleased Discography/9. Death Race For Love (Sessions)/Whiplash.mp3|20190115||Hit-Boy|159|Blue Room West|Max Lord
 2. Unreleased Discography/9. Death Race For Love (Sessions)/Slide (Remix) [feat. Juice WRLD].mp3|20190120||DY Krazy & Riko Spazzin|152|Blue Room West|Max Lord
-2. Unreleased Discography/9. Death Race For Love (Sessions)/Forever (v1).mp3|20181108|210|JRHITMAKER & Nick Mira|146||`;
+2. Unreleased Discography/9. Death Race For Love (Sessions)/Forever (v1).mp3|20181108|210|JRHITMAKER & Nick Mira|146||
+2. Unreleased Discography/10. Outsiders (Sessions)/Trail.mp3|20191021||Nick Mira|158|Home studio, Encino Hills|Max Lord`;

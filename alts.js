@@ -1094,7 +1094,7 @@ OUT|Higher;Maserati;Vitals
 OUT|Hit Licks;Harry Potter
 OUT|Holes;Chump
 OUT|Hourglass;Lost My Mind
-OUT|In My Head;Cupid Freestyle;Trail
+OUT|Trail;In My Head;Cupid Freestyle
 OUT|In My Head (v1);Rush Hour;Trauma
 OUT|In The Woods;Karma (Interlude)
 OUT|Info;Grunge Freestyle;Lil Water
@@ -1594,5 +1594,7 @@ DRFL|The Bee's Knees (TV Mix) [v1];Bee's Knees
 WOD|don't care (with SYKI);Aye Woah
 WOD|pop-punkstar (with SYKI);Pop-Punk☆;YER YER YER
 WOD|whimpers in the darkness (with SYKI);Whimpers Old In The Distance`;
-// Two comp files that are one song, one a line: era|the song's name|its other file name (the first can be the OG file name).
-window.SAME = String.raw`DRFL|Doubting Me|Believe`;
+// Two comp files that are one song, one a line: era|the song's name|its other file name. The file with the song's name is the one that plays.
+window.SAME = String.raw`DRFL|Doubting Me|Believe
+DRFL|4 Ever|Feel It
+OUT|Double Date|Rich Gang`;

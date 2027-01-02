@@ -59,7 +59,7 @@
 /* put in order */
 .g-sort,.g-sort+.g-verdict{max-width:860px}
 .g-item{display:grid;grid-template-columns:44px 64px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);padding:8px;min-height:80px}
-.g-item .sleeve{}.g-name b,.g-name small{display:block;line-height:1.35;overflow-wrap:anywhere}.g-name b{font-size:18px}
+.g-name b,.g-name small{display:block;line-height:1.35;overflow-wrap:anywhere}.g-name b{font-size:18px}
 .g-grip{display:grid;place-items:center;height:64px;touch-action:none;cursor:grab}
 .g-move{display:flex;gap:6px;font-weight:600}
 .g-move button{width:48px;height:48px;display:grid;place-items:center;border:0;background:var(--ink);color:var(--bg);cursor:pointer;touch-action:manipulation}
@@ -87,7 +87,7 @@ button.g-slot{cursor:pointer;touch-action:manipulation;color:var(--ink)}
 .g-ask{grid-template-columns:minmax(0,1fr)}
 .g-end{grid-template-columns:minmax(0,1fr)}.g-end>.sleeve{width:120px}
 .g-side{padding:10px;gap:10px}.g-side h3{font-size:21px}
-.g-item{grid-template-columns:44px minmax(0,1fr) auto;gap:4px;padding-left:2px}.g-item .sleeve{display:none}.g-done .g-item{grid-template-columns:minmax(0,1fr) auto;padding-left:14px}.g-name b{font-size:16px}.g-move{gap:4px}.g-move button{width:44px}
+.g-item{grid-template-columns:44px minmax(0,1fr) auto;gap:4px;padding-left:2px}.g-item .g-art{display:none}.g-done .g-item{grid-template-columns:minmax(0,1fr) auto;padding-left:14px}.g-name b{font-size:16px}.g-move{gap:4px}.g-move button{width:44px}
 .g-blind{grid-template-columns:minmax(0,1fr)}.g-now:has(>.sleeve){grid-template-columns:88px minmax(0,1fr);align-items:center}.g-now{top:0;z-index:2;padding-block:10px}}
 /* seven clues: date, length, tempo and the people and place */
 .g-seven .g-guess{grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:12px}.g-seven .g-who{grid-column:1/-1}

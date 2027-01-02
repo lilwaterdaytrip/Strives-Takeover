@@ -140,7 +140,7 @@ def games(br,sizes=((1280,860),)):
         for _ in range(40):
             seen.add(pg.inner_text('.g-side small >> nth=0'));pg.locator('.g-pair button').first.click();v=pg.inner_text('.g-verdict');good&=v.startswith(('Right','Wrong')) and not any(b in pg.inner_text('.g-duel') for b in('undefined','NaN','?'));pg.locator('.g-pair button').first.click()
         ok('higher or lower, 40 rounds',good and len(seen)>=3,seen);pg.screenshot(path=OUT+f'g-higher-{w}.png')
-        go(pg,'play-order');good=True
+        go(pg,'play-order');ok('put in order hides the covers',pg.evaluate("new Set([...document.querySelectorAll('.g-art')].map(x=>x.innerHTML)).size")==1 and pg.locator('.g-art').count()==5 and pg.evaluate("document.querySelector('.g-item .g-name').offsetWidth>90"));good=True
         for _ in range(8):pg.click('[data-do]');good&='of 5' in pg.inner_text('.g-verdict') or 'All five' in pg.inner_text('.g-verdict');z=pg.evaluate("[...document.querySelectorAll('.g-item small')].map(e=>e.textContent)");good&=len(z)==5 and len(set(z))==5;pg.click('[data-do]')
         ok('put in order, 8 rounds',good,z);go(pg,'play-blind')
         for i in range(10):pg.locator('button.g-slot').first.click()
@@ -362,6 +362,7 @@ def names(br): # same title, different songs; one song, several names. Needs WRL
     for q,w in(('paranoid','Paranoid (with G Herbo)'),('g herbo','(with G Herbo)'),('embarrassed','also called Embarrassed'),('wont hurt','Won\'t Hurt'),('won’t hurt','Won\'t Hurt'),('bees knees','The Bee\'s Knees'),('goyard','Goyard')):pg.fill('#g-q',q);h=pg.evaluate(H);ok('the game finds '+q,any(w in x for x in h),h)
     C=pg.evaluate("W.all.filter(s=>s.title==='Cheat Code').map(s=>[s.recEra,s.rec]).sort()");ok('two Cheat Codes, each in its own folder era',C==[['DRFL','20181112'],['OUT','']],C)
     s=pg.evaluate("W.all.filter(s=>/^(Believe|Doubting Me)$/.test(s.title)).map(s=>[s.title,s.rec,s.prod.join(),s.bpm,(s.aka||[]).includes('Believe')])");ok('Believe and Doubting Me are one song',s==[['Doubting Me','20190212','Hit-Boy',156,True]],s)
+    s=pg.evaluate("W.all.filter(s=>/^(4 Ever|Feel It|Double Date|Rich Gang|Trail)$/.test(s.title)).map(s=>[s.title,s.rec,W.best(s).name]).sort()");ok('songs filed under two names are one song',[x[0] for x in s]==['4 Ever','Double Date','Trail'] and all(x[1] for x in s),s)
     def deck():go(pg,'games');go(pg,'play-practice');return pg.evaluate("W.store.get('deck')")
     a=deck();b=deck();pg.reload();pg.wait_for_function('W.comp.connected');d=deck();ok('the deck carries on instead of shuffling again',a['seed']==b['seed']==d['seed'] and a['i']<b['i']<d['i'],[a,b,d])
 def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes

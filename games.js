@@ -222,14 +222,14 @@
     function deal() {
       const five = []; for (const s of shuffle(placed)) { if (five.every(x => apart(x, s))) five.push(s); if (five.length === 5) break; }
       if (five.every((s, i) => !i || earlier(five[i-1], s) < 0)) five.reverse(); // never hand over a solved one
-      list.innerHTML = five.map(s => `<li class="g-item" data-id="${s.id}"><span class="g-grip" aria-hidden="true">${arrow('M3 6h14M3 14h14')}</span>${sleeve(s)}<div class="g-name"><b>${esc(s.short)}</b><small></small></div><div class="g-move"><button type="button" data-by="-1" aria-label="Move ${esc(s.short)} up">${arrow('M4 13l6-6 6 6')}</button><button type="button" data-by="1" aria-label="Move ${esc(s.short)} down">${arrow('M4 7l6 6 6-6')}</button></div></li>`).join('');
+      list.innerHTML = five.map(s => `<li class="g-item" data-id="${s.id}"><span class="g-grip" aria-hidden="true">${arrow('M3 6h14M3 14h14')}</span><span class="g-art">${sleeve(s, {kind:'og'})}</span><div class="g-name"><b>${esc(s.short)}</b><small></small></div><div class="g-move"><button type="button" data-by="-1" aria-label="Move ${esc(s.short)} up">${arrow('M4 13l6-6 6 6')}</button><button type="button" data-by="1" aria-label="Move ${esc(s.short)} down">${arrow('M4 7l6 6 6-6')}</button></div></li>`).join('');
       list.classList.remove('g-done'); done = false; say.textContent = ''; act.textContent = 'Check order'; ends();
     }
     // The neighbour is what moves in the page, so the pressed button keeps focus and a dragged row keeps its pointer.
     function swap(li, by) { const o = by < 0 ? li.previousElementSibling : li.nextElementSibling; if (!o) return null; by < 0 ? li.after(o) : li.before(o); return o; }
     function check() {
       const ids = [...list.children].map(li => li.dataset.id), right = ids.slice().sort((x, y) => earlier(W.byId.get(x), W.byId.get(y))); let n = 0;
-      [...list.children].forEach((li, i) => { const at = right.indexOf(ids[i]), ok = at === i; n += ok; li.classList.toggle('g-ok', ok);
+      [...list.children].forEach((li, i) => { const at = right.indexOf(ids[i]), ok = at === i; n += ok; li.classList.toggle('g-ok', ok); li.querySelector('.g-art').innerHTML = sleeve(W.byId.get(ids[i])); // the covers would give the era away, so they wait for the answer
         li.querySelector('small').textContent = (s => dated(s) ? W.date(s.rec) : era(s.recEra).name)(W.byId.get(ids[i])); li.querySelector('.g-move').innerHTML = `<span>${ok ? 'In place' : `Should be ${at + 1}`}</span>`; });
       const rec = store.get('order', {played:0, perfect:0}); rec.played++; if (n === 5) rec.perfect++; store.set('order', rec);
       done = true; list.classList.add('g-done'); act.textContent = 'Play five more';

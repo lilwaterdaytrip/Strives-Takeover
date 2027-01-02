@@ -150,6 +150,7 @@
     W.songs.forEach(s => { s.files = []; s.aka = null; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
     // Released folder first, so a song that came out is never filed as unreleased
     const main = files.filter(f => f.kind === 'song').sort((a,b) => (/Released Disc/.test(b.dir) && !/Unrel/.test(b.dir)) - (/Released Disc/.test(a.dir) && !/Unrel/.test(a.dir)) || (a.dir+a.name).localeCompare(b.dir+b.name, 'en', {numeric:true}));
+    const second = f => same.has(key(split(bare(f.name)).title)+'|'+eraOf(f.dir.split('/').slice(2).join('/'))); main.sort((a, b) => second(a) - second(b)); // the song's own file comes before its other one
     let n = 0;
     for (const f of main) {
       if (++n % 400 === 0) await rest();
