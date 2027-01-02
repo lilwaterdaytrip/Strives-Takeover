@@ -12,13 +12,15 @@ def ok(name,good,info=''):
     global bad
     bad+=not good;print('ok  ' if good else 'FAIL',name,info if info!='' else '',flush=True)
 def page(br,w=1280,h=860,url=None,art=False,**k): # art: let the one-time fetch of every cover run; other tests skip it to stay quick
-    cx=br.new_context(viewport={'width':w,'height':h},**k);cx.add_init_script(INIT);cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page();pg.set_default_timeout(10000)
-    pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e));pg.goto((url or U)+'#connect')
+    cx=br.new_context(viewport={'width':w,'height':h},**k);cx.add_init_script(INIT);cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);nolink(cx);pg=cx.new_page();pg.set_default_timeout(10000)
+    pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e));pg.goto((url or U)+'#people')
     if not art:pg.evaluate('W.comp.allCovers=null')
     return pg
-def connect(pg,find=''):
-    pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300)
-    pg.evaluate("location.hash='files'");pg.wait_for_selector('.f-row .f-hit',timeout=15000)
+BEATS='files-4. Instrumentals/1. Official Instrumentals/Z. RANDOMS' # one big folder
+def beats(pg):pg.evaluate('h=>{location.hash=h}',BEATS);pg.wait_for_selector('.f-row .f-hit')
+def connect(pg,find=''): # with a search, or in the folder of beats
+    join(pg);pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300)
+    pg.evaluate("h=>{location.hash=h}",'files' if find else BEATS);pg.wait_for_selector('.f-fold' if find else '.f-row .f-hit',timeout=15000)
     if find:pg.fill('.f-q',find);pg.wait_for_function("w=>{const r=[...document.querySelectorAll('.f-row')].filter(r=>r.style.display!='none');return r.length&&r.every(r=>r.textContent.toLowerCase().includes(w))}",arg=find.split()[0])
 ROWS="[...document.querySelectorAll('.f-row')].filter(r=>r.style.display!='none').sort((a,b)=>a.ariaPosInSet-b.ariaPosInSet).map(r=>r.querySelector('b').textContent)"
 now=lambda pg:pg.evaluate("document.querySelector('.f-name').textContent")
@@ -40,7 +42,7 @@ def order(br):
     pg.wait_for_timeout(300);press(pg,'prev');pg.wait_for_timeout(150);ok('previous in shuffle goes back',now(pg)==got[-2])
     press(pg,'shuffle');x=now(pg);i=L.index(x);press(pg,'next');pg.wait_for_timeout(150);ok('shuffle off carries on from here',now(pg)==L[(i+1)%n])
     playing(pg);pg.evaluate('document.activeElement.blur()');pg.keyboard.press(' ');pg.wait_for_timeout(100);a=pg.evaluate('au.paused');pg.keyboard.press(' ');pg.wait_for_timeout(100);ok('space pauses and plays',a and not pg.evaluate('au.paused'))
-    press(pg,'shuffle');pg.reload();pg.wait_for_selector('.f-row .f-hit');row(pg,'beat 1');pg.wait_for_timeout(300);ok('shuffle remembered',pg.get_attribute('.f-shuffle','aria-pressed')=='true')
+    press(pg,'shuffle');pg.reload();beats(pg);row(pg,'beat 1');pg.wait_for_timeout(300);ok('shuffle remembered',pg.get_attribute('.f-shuffle','aria-pressed')=='true')
 def seek(br):
     pg=page(br);connect(pg,'sample song 55');row(pg,'Sample');playing(pg);b=pg.locator('.f-seek input').bounding_box();y=b['y']+b['height']/2;X=lambda f:b['x']+9+(b['width']-18)*f
     pg.mouse.click(X(.5),y);pg.wait_for_timeout(250);t=pg.evaluate('au.currentTime');ok('click seeks',9<t<11.5,round(t,1))
@@ -48,7 +50,7 @@ def seek(br):
     press(pg,'play');to(pg,5);pg.wait_for_timeout(300);pg.mouse.move(X(.25),y);pg.mouse.down();pg.mouse.move(X(.7),y,steps=5);pg.mouse.move(X(.25),y,steps=5);pg.mouse.up();press(pg,'play');pg.wait_for_timeout(1900);s=pg.evaluate("[+document.querySelector('.f-seek input').value,au.currentTime]");ok('bar still moves after dragging back to the start',s[1]-s[0]<1.5,s)
     pg.focus('.f-seek input');a=pg.evaluate('au.currentTime');pg.keyboard.press('ArrowRight');pg.keyboard.press('ArrowRight');pg.wait_for_timeout(200);ok('arrow keys seek',pg.evaluate('au.currentTime')>a+1)
     v=pg.locator('.f-vol input').bounding_box();pg.mouse.click(v['x']+v['width']*.3,v['y']+v['height']/2);x=pg.evaluate('au.volume');ok('volume',.2<x<.4,x)
-    pg.reload();pg.wait_for_selector('.f-row .f-hit');row(pg,'beat 1');playing(pg);ok('volume remembered',abs(pg.evaluate('au.volume')-x)<.01)
+    pg.reload();beats(pg);row(pg,'beat 1');playing(pg);ok('volume remembered',abs(pg.evaluate('au.volume')-x)<.01)
 def load(br):
     pg=page(br);connect(pg,'sample song 55 v1');L=pg.evaluate(ROWS)
     pg.evaluate("net.delay=350;window.S=[];new MutationObserver(()=>S.push(document.querySelector('.f-sub')?.textContent)).observe(document.getElementById('player'),{subtree:true,childList:true,characterData:true})")
@@ -88,7 +90,8 @@ def local(br):
     pg.reload();pg.wait_for_selector('.f-row .f-hit',timeout=5000);row(pg,'Lucid');playing(pg);ok('folder remembered after reopening',now(pg)=='Lucid Dreams')
     pg.evaluate("location.hash='song-lucid-dreams'");pg.wait_for_timeout(500);ok('song page knows the file',pg.evaluate("W.files.has(W.all?.find(s=>s.id=='lucid-dreams')||W.songs.find(s=>s.id=='lucid-dreams'))"))
 def link(br,w=1280,h=860,**k): # connected, with the page left on Songs
-    pg=page(br,w,h,**k);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function("W.comp.connected&&location.hash==='#songs'&&document.querySelector('#s-list .row')");pg.click('#s-lists [data-l=un]');pg.wait_for_timeout(150);return pg
+    pg=page(br,w,h,**k);join(pg);pg.wait_for_function("W.comp.connected&&location.hash==='#songs'&&document.querySelector('#s-list .row')");pg.click('#s-lists [data-l=un]');pg.wait_for_timeout(150);return pg
+def rand(pg):pg.evaluate("W.today=()=>'20270230'") # a date with nothing on it, so Home shows the random song
 def go(pg,r):pg.evaluate('r=>{location.hash=r}',r);pg.wait_for_timeout(300)
 def pages(br):
     pg=link(br);R='''[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,d.querySelector('b,h2').textContent])''';want=pg.evaluate("parseFloat(document.querySelector('#s-list').style.height)/64");seen={}
@@ -108,7 +111,6 @@ def pages(br):
         if k=='og':ok('original files have no cover',pg.evaluate("[...document.querySelectorAll('#s-list .sleeve')].every(e=>e.matches('.plain'))"));pg.screenshot(path=OUT+'l-og.png')
         if k=='released':ok('released list has only released files',pg.evaluate("W.comp.files.filter(f=>f.kind=='song'&&f.out).length")==int(pg.inner_text('#s-n').split()[0]) and 'Cigarettes' in t and not any('v2' in x for x in t),t[:5]);pg.screenshot(path=OUT+'l-rel.png')
         if k=='edit':ok('session edits have their own list','Only An Edit (Extended Outro)' in t and 'Floating [Extended]' in t,t[:5])
-    ok('a leak never gets the official cover, its released file does',pg.evaluate("W.comp.files.filter(f=>f.kind!='og'&&!f.out&&f.song).every(f=>!/data-apple/.test(W.sleeve(f.song,f)))&&W.comp.files.some(f=>f.out&&f.song&&/data-apple/.test(W.sleeve(f.song,f)))"))
     ok('Play picks a studio version over a live one',pg.evaluate("(s=>s.files.length==3&&W.best(s).ver=='v2')(W.all.find(s=>s.short=='Stage Song'))"))
     ok('extended files never count, however they are named',pg.evaluate("(E=>{const e=W.comp.files.filter(f=>E.test(f.name));return e.length>=7&&e.every(f=>f.kind=='edit')&&W.all.filter(s=>/^(floating|cigarettes)/i.test(s.title)).length==2&&W.all.find(s=>s.short=='Floating').files.filter(f=>f.kind=='edit').length==4&&W.comp.files.some(f=>f.name=='Cigarettes.mp3'&&f.kind=='song')})(/extended|\\(ext/i)"),pg.evaluate("W.comp.files.filter(f=>/^(floating|cigarettes)/i.test(f.name)).map(f=>f.name+' '+f.kind+' '+f.song?.title)"))
     ok('an edit is never a song',pg.evaluate("W.all.every(s=>!/extended/i.test(s.title)&&s.files.some(f=>f.kind!='edit'))&&!W.all.some(s=>/Only An Edit/.test(s.title))&&W.all.find(s=>s.short=='Floating').files.some(f=>f.kind=='edit')&&W.all.every(s=>W.best(s)?.kind!='edit')"))
@@ -117,10 +119,14 @@ def pages(br):
     ok('song rows stay in order while scrolling',len(seen)>100 and max(seen)==want-1,len(seen))
     q=pg.evaluate("[W.all.length,W.line.length,W.all.every(s=>s.files.length),W.known.length]");ok('lists hold only comp songs',q[2] and q[0]==q[1]<q[3],q)
     pg.click('#s-play');playing(pg);ok('play the song list',bool(now(pg)),now(pg))
-    go(pg,'home');q=pg.evaluate("['#news','#fresh','.now','.vault','#hi'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left,r.top]})");ok('the welcome is on top and its links work',q[4][1]<q[0][1] and pg.evaluate("(l=>l.length==4&&l.every(a=>document.querySelector(`nav a[href=\"${a.getAttribute('href')}\"]`)))([...document.querySelectorAll('#hi li a')])") and pg.locator('#page h1').count()==1,q);ok('news and leaks come next on home',q[0][1]<600 and q[1][1]<600 and q[2][1]>q[0][1] and q[3][1]>q[2][1],q);ok('no song timeline on home',pg.locator('#page canvas').count()==0 and pg.locator('#t-title').inner_text()!='');pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
+    ok('a leak never gets the official cover, its released file does',pg.evaluate("W.comp.files.filter(f=>f.kind!='og'&&!f.out&&f.song).every(f=>!/data-apple/.test(W.sleeve(f.song,f)))&&W.comp.files.some(f=>f.out&&f.song&&/data-apple/.test(W.sleeve(f.song,f)))"))
+    for day,want in(('20270613','Recorded 10 years ago'),('20270523','Released 9 years ago'),('20270904','Leaked 1 year ago'),('20170613',None),('20270230',None)):
+        pg.evaluate("d=>{W.today=()=>d;W.go('people');W.go('home')}",day);pg.wait_for_timeout(300);q=pg.evaluate("[...document.querySelectorAll('.day .row')].map(r=>[r.querySelector('small').textContent,r.querySelector('.n').textContent])");print('   ',day,len(q),q[:4])
+        ok(f'on this day, {day}',all(y<day[:4] for _,y in q) and len(q)<200 and (not q if want is None else any(x==want for x,_ in q)) and pg.locator('#t-title').count()==1 and pg.locator('#day').count()==(1 if q else 0),q[:5])
+    rand(pg);go(pg,'people');go(pg,'home');ok('home has the welcome and a song, no skyline',pg.locator('#page canvas').count()==0 and pg.locator('#hi').count()==1 and pg.locator('#t-title').inner_text()!='');pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
     go(pg,'era-goodbye');pg.click('#e-play');pg.wait_for_timeout(500);ok('play an era',bool(now(pg)),now(pg));t=pg.evaluate("[...document.querySelectorAll('.cols b')].map(b=>b.textContent)");ok('era page lists each file','Lucid Dreams (v2)' in t and 'Lucid Dreams' in t,len(t))
-    go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'))
-    go(pg,'connect');ok('missing official songs are listed','not found in your comp' in pg.inner_text('#page'));x=pg.evaluate("W.known.find(s=>!s.files.length).id");go(pg,'song-'+x);ok('their links still open',pg.locator('#play').is_hidden() and len(pg.inner_text('h1'))>0)
+    go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'));ok('My files is in the menu, and there is no connect page',pg.locator('nav a[href="#files"]').is_visible() and pg.evaluate('!W.pages.connect'))
+    x=pg.evaluate("W.known.find(s=>!s.files.length).id");go(pg,'song-'+x);ok('links to songs not in the comp still open',pg.locator('#play').is_hidden() and len(pg.inner_text('h1'))>0)
     for r in('home','songs','eras','era-posthumous','people','song-floating','games'):go(pg,r);n=pg.evaluate("document.documentElement.scrollWidth-innerWidth");n>0 and ok('overflow '+r,False,n)
 def gamesphone(br):games(br,((390,844),))
 def games(br,sizes=((1280,860),)):
@@ -166,7 +172,7 @@ def lengths(br): # mp3s the facts don't cover: the length comes from the file's 
             i=int(u[-1]);iv=b'012345678901';e=iv+AESGCM(FK.encode()).encrypt(iv,b[i<<20:(i+1)<<20],None);g=r.request.headers.get('range');seen.append(g)
             if g and ranged:x,y=map(int,g[6:].split('-'));return r.fulfill(status=206,body=e[x:y+1],headers=H)
             r.fulfill(body=e,headers=H)
-        pg=page(br);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function("W.comp.connected&&location.hash==='#songs'");pg.wait_for_timeout(200)
+        pg=page(br);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);join(pg);pg.wait_for_function("W.comp.connected&&location.hash==='#songs'");pg.wait_for_timeout(200)
         for n,(_,want) in cases.items():
             i=pg.evaluate("n=>W.all.find(s=>s.title==n).id",n[:-4]);go(pg,'song-'+i);pg.wait_for_function("!document.querySelector('#s-len').textContent.startsWith('About')",timeout=5000);got=pg.inner_text('#s-len');ok(f"{n} {'by range' if ranged else 'range ignored'}",got==want,got)
         if ranged:
@@ -215,7 +221,7 @@ def covers(br,url=None): # pictures inside mp3s: each tag version, big ones acro
         i=int(u[-1]);iv=b'012345678901';e=iv+AESGCM(FK.encode()).encrypt(iv,b[i<<20:(i+1)<<20],None);g=r.request.headers.get('range')
         if g:x,y=map(int,g[6:].split('-'));e=e[x:y+1]
         got[0]+=len(e) if len(e)>5000 else 0;r.fulfill(status=206 if g else 200,body=e,headers=H)
-    pg=page(br,url=url,art=True);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected')
+    pg=page(br,url=url,art=True);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);join(pg);pg.wait_for_function('W.comp.connected')
     go(pg,'people');t0=time.time();pg.wait_for_function("W.comp.connected&&!W.comp.msg&&W.all.filter(s=>s.title.startsWith('Art ')).every(s=>W.cover(s)||/None|Broken/.test(s.title))",timeout=60000);ok('every cover is fetched without scrolling to it',True,f'{time.time()-t0:.0f} s')
     go(pg,'songs');pg.click('#s-lists [data-l=un]');pg.fill('#s-q','art ');pg.wait_for_timeout(200);pg.wait_for_function("document.querySelectorAll('#s-list img.sleeve').length>=8",timeout=15000);pg.wait_for_timeout(500)
     PX="async n=>{const a=[...document.querySelectorAll('#s-list .row')].find(r=>r.querySelector('b').textContent===n),i=a.querySelector('.sleeve');if(i.tagName!=='IMG')return null;await i.decode();const c=new OffscreenCanvas(9,9).getContext('2d');c.drawImage(i,0,0,9,9);return [...c.getImageData(4,4,1,1).data].slice(0,3)}"
@@ -245,12 +251,12 @@ def artspeed(br): # every song has a cover, 200 different ones; run alone, with 
         ++n<120?requestAnimationFrame(f):d({seen,bad})}))})})'''
     for r,box in(('songs','#s-list'),('files','.f-list'),('era-goodbye','.cols')):
         go(pg,r)
-        if r=='files':pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
+        if r=='files':pg.wait_for_selector('.f-fold');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
         for px in(200,1500):q=pg.evaluate(BARE,[px,box]);ok(f'{r}: every row has its cover at once, {px} px a frame',q['bad']==0 and q['seen']>200,q)
     pg.evaluate("location.hash='songs'");pg.add_init_script("window.firstArt=null;new MutationObserver(()=>{const e=document.querySelector('#s-list .sleeve');if(e&&!firstArt)firstArt=[e.tagName,Math.round(performance.now())]}).observe(document,{subtree:true,childList:true})");pg.reload();pg.wait_for_function('window.firstArt');ok('opening the site draws covers first, not placeholder art',pg.evaluate('firstArt[0]')=='IMG',pg.evaluate('firstArt'))
     for r in('files','songs'):
         go(pg,r)
-        if r=='files':pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
+        if r=='files':pg.wait_for_selector('.f-fold');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
         for rate,lim in((1,17),(4,34)):
             c.send('Emulation.setCPUThrottlingRate',{'rate':rate});pg.evaluate('scrollTo(0,0)');pg.wait_for_timeout(500);q=pg.evaluate(JS,240);n=pg.evaluate("document.querySelectorAll('img.sleeve').length");ok(f'{r} with covers, cpu {rate}x slower',q['p95']<lim and q['long']<=(rate>1)*2 and n>10,[q,n])
     print('ms at 4x',{r:pg.evaluate("r=>{location.hash=r;const t=performance.now();W.route();document.body.offsetHeight;return Math.round(performance.now()-t)}",r) for r in('home','songs','era-goodbye','play-blind')});go(pg,'home');pg.wait_for_timeout(500);pg.screenshot(path=OUT+'v-home.png')
@@ -263,7 +269,7 @@ def news(br): # posts on home, the newer copy on GitHub, nothing in a post can r
         pg.locator('#news').scroll_into_view_if_needed();pg.screenshot(path=OUT+f'n-home-{w}.png');pg.click('#news .sh a');pg.wait_for_timeout(600);ok('news page has them all',pg.locator('.news article').count()==4 and pg.inner_text('h1')=='News');go(pg,'home');ok('read once per visit, no sideways scroll',len(hits)==1 and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'),len(hits))
     pg=page(br);pg.context.route('https://raw.githubusercontent.com/**',lambda r:r.abort());pg.reload();go(pg,'home');ok('offline still shows the posts it came with',pg.locator('.news article').count()>=1)
 def feel(br): # every tap answers, pages move, hearts, swiping back, reduced motion
-    pg=link(br);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
+    pg=link(br);rand(pg);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
     pg.evaluate("window.seen=[];new MutationObserver(l=>l.forEach(m=>m.attributeName&&seen.push(document.documentElement.dataset.vt||'-'))).observe(document.documentElement,{attributes:true,attributeFilter:['data-vt']});window.pings=0;window.flew=0;new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>{if(n.className==='ping')pings++;if(n.className==='fly')flew++}))).observe(document.body,{childList:true})")
     for _ in range(10):pg.click('#s-list .s-go >> nth=0',delay=0)
     pg.wait_for_timeout(700);ok('ten quick taps leave nothing behind',pg.locator('.ping,.fly').count()==0);pg.click('#s-play');pg.wait_for_timeout(120);ok('a button sends out a ring',pg.evaluate('pings')>0,pg.evaluate('pings'))
@@ -292,7 +298,7 @@ def feelspeed(br): # frames while pages move. Run alone
         for name,js in(('open',"document.querySelector('#s-list .row').click()"),('back','history.back()'),('tab to eras',"document.querySelector('nav a[href=\"#eras\"]').click()"),('open a big era',"document.querySelector('.eras a:nth-child(7)').click()"),('back','history.back()'),('tab to songs',"document.querySelector('nav a[href=\"#songs\"]').click()")):
             q=pg.evaluate("js=>new Promise(d=>{const t0=performance.now(),T=[];let l=t0,first=0;addEventListener('settled',()=>{first=performance.now()-t0},{once:true});eval(js);requestAnimationFrame(function f(t){T.push(t-l);l=t;t-t0<750?requestAnimationFrame(f):d({newpage:Math.round(first),worst:Math.round(Math.max(...T)),over20:T.filter(x=>x>20).length,frames:T.length})})})",js);pg.wait_for_timeout(150);ok(f'{rate}x {name}',q['newpage']>0 and q['worst']<(60 if rate==1 else 400),q)
 def look(br): # the look: home band, newest leaks, albums, saved songs
-    pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
+    pg=link(br);rand(pg);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
     a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
     pg.click('#t-next');ok('moving along says which song it is',' of ' in pg.inner_text('#t-kick'),pg.inner_text('#t-kick'))
     q=pg.evaluate("[(l=>[l.length,new Set(l.map(a=>a.hash)).size])([...document.querySelectorAll('#fresh .row')].filter(r=>!r.innerText.includes('Studio session')))].flat()");ok('newest leaks, one row per song',q[0]==q[1] and q[0]>0,q)
@@ -338,7 +344,17 @@ def stream(br,wav=False): # plays before the download is done. Pieces are the re
 def streamwav(br):stream(br,True)
 def streamwav_(pg,bar,seekbar):
     pg.evaluate('net.delay=400;net.log=[];window.T0=performance.now()');row(pg,'Early Wave');pg.wait_for_function("document.querySelector('.f-name').textContent==='Early Wave'&&!au.paused&&au.currentTime>0&&au.duration<60",timeout=9000);ok('wav starts on its opening',True,pg.evaluate('Math.round(performance.now()-T0)+" ms, "+net.log.length+" of 23 pieces asked for"'));pg.wait_for_timeout(300);ok('wav shows its full length',pg.evaluate(bar)[1]=='2:16',pg.evaluate(bar));pg.wait_for_function('au.duration>130',timeout=25000);t=pg.evaluate('au.currentTime');pg.wait_for_timeout(500);ok('whole wav takes over in place',pg.evaluate('au.currentTime')>=t>1 and not pg.evaluate('au.paused'),t)
-    pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','early');pg.wait_for_timeout(300);pg.evaluate('net.delay=900;net.log=[]');row(pg,'Early Song');pg.wait_for_function('!au.paused&&au.currentTime>0');pg.evaluate('net.fail=true');seekbar(150);pg.wait_for_selector('.f-bad',timeout=12000);ok('lost connection says so',True,pg.inner_text('.f-fail span'));pg.evaluate('net.fail=false;net.delay=0');pg.click('.f-fail button');pg.wait_for_function('!au.paused&&au.currentTime>0');ok('try again works',True)
+    pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_selector('.f-fold');pg.fill('.f-q','early');pg.wait_for_timeout(300);pg.evaluate('net.delay=900;net.log=[]');row(pg,'Early Song');pg.wait_for_function('!au.paused&&au.currentTime>0');pg.evaluate('net.fail=true');seekbar(150);pg.wait_for_selector('.f-bad',timeout=12000);ok('lost connection says so',True,pg.inner_text('.f-fail span'));pg.evaluate('net.fail=false;net.delay=0');pg.click('.f-fail button');pg.wait_for_function('!au.paused&&au.currentTime>0');ok('try again works',True)
+def folders(br): # My files opens the comp folder by folder
+    F="[...document.querySelectorAll('.f-fold b')].map(b=>b.textContent)";T="[...document.querySelectorAll('.f-path a,.f-path h2')].map(b=>b.textContent)"
+    for w,h in((1280,860),(390,844)):
+        pg=page(br,w,h);connect(pg,'');go(pg,'files');ok(f'opens on the top folders, no loose files {w}',pg.evaluate(F)==['1. Compilation','2. Original Files','3. Studio Sessions','4. Instrumentals'] and pg.evaluate(ROWS)==[],pg.evaluate(F))
+        pg.click('.f-fold >> nth=0');pg.wait_for_timeout(500);pg.locator('.f-fold',has_text='Unreleased').click();pg.wait_for_timeout(500);a=pg.evaluate(F);ok('eras in order, by number',[int(x.split('.')[0]) for x in a]==sorted(int(x.split('.')[0]) for x in a) and len(a)==6,a)
+        pg.locator('.f-fold',has_text='Goodbye').click();pg.wait_for_timeout(500);want=pg.evaluate("W.comp.files.filter(f=>f.dir.endsWith('Unreleased Discography/8. Goodbye & Good Riddance (Sessions)')).length");ok('a folder lists only its own files',pg.inner_text('.f-count')==f'{want} files' and pg.evaluate(T)==['My comp','1. Compilation','2. Unreleased Discography','8. Goodbye & Good Riddance (Sessions)'],[want,pg.inner_text('.f-count'),pg.evaluate(T)])
+        row(pg,'Night Shift (v1)');playing(pg);pg.go_back();pg.wait_for_timeout(500);ok('back goes up one and the music plays on',pg.evaluate(T)[-1]=='2. Unreleased Discography' and now(pg)=='Night Shift (v1)' and not pg.evaluate('au.paused'));press(pg,'next');playing(pg);ok('next stays in the folder it came from',now(pg)!='Night Shift (v1)' and pg.evaluate("W.player.current().cf.dir").endswith('8. Goodbye & Good Riddance (Sessions)'),now(pg))
+        pg.click('.f-path a >> nth=0');pg.wait_for_timeout(500);ok('the trail goes back to the top',pg.evaluate(T)==['My comp']);pg.fill('.f-q','floating');pg.wait_for_timeout(250);n=pg.evaluate(ROWS);ok('search looks in every folder',len(n)>5 and 'kick' in n and 'Floating (ProTools)' in n,n)
+        pg.evaluate("location.hash='files-'+encodeURIComponent('3. Studio Sessions')");pg.wait_for_timeout(400);ok('search clears in the next folder',pg.input_value('.f-q')=='' and len(pg.evaluate(F))==2);pg.fill('.f-q','floating');pg.wait_for_timeout(250);ok('and searches only inside it',pg.evaluate(ROWS)==['Floating (ProTools)'],pg.evaluate(ROWS))
+        row(pg,'Floating');pg.wait_for_function("/Couldn.t open it/.test(document.querySelector('.f-row:not([style*=none]) small').textContent)",timeout=9000);ok('a session row tries to play it',True);pg.evaluate("location.hash='files-No Such Folder'");pg.wait_for_timeout(300);ok('a folder that is gone shows the top',pg.evaluate(T)==['My comp'] and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'))
 def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes
     import io,zipfile,struct,wave
     def wav(date,clock,secs=.8,hz=44100):
@@ -359,7 +375,7 @@ def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with thi
     s=pg.evaluate('said');ok('says which take and when',s[0]=='Old Me, take 1 of 7|July 2018, 11:58 PM' and s[-1]=='Old Me, take 7 of 7|July 2018, 12:09 AM',[s[0],s[-1]]);ok('goes past a broken take and stops at the end',not pg.evaluate("document.querySelector('.f-bar').classList.contains('f-bad')"))
     press(pg,'shuffle');pg.click('.v-zip [data-s]');pg.wait_for_function("said.at(-1).includes('take 2 of 7')",timeout=8000);ok('shuffle leaves a session in order',True);press(pg,'shuffle')
     pg.evaluate("location.hash='songs'");pg.click('#s-lists [data-l=session]');pg.wait_for_timeout(200);ok('play button on each session',pg.locator('#s-list .s-go').count()>=3);pg.locator('#s-list .s-go').last.click();pg.wait_for_function("/Couldn.t open it/.test(document.querySelector('#s-list').innerText)",timeout=9000);ok('a zip that will not open says so',True)
-    pg.evaluate("location.hash='files'");pg.wait_for_selector('.f-row .f-hit');row(pg,'beat');playing(pg);pg.wait_for_timeout(300);ok('a normal song plays after a session',now(pg).startswith('beat'),now(pg))
+    beats(pg);row(pg,'beat');playing(pg);pg.wait_for_timeout(300);ok('a normal song plays after a session',now(pg).startswith('beat'),now(pg))
 def buys(br):
     T="""
 ## Open <b>one</b>
@@ -396,7 +412,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','folders','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

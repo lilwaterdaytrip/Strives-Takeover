@@ -39,16 +39,26 @@
     ['eras','Go era by era','Every version of a song, in the era he recorded it.'],
     ['people','See who made it','Pick a producer and get every song they made with him.'],
     ['games','Test yourself','Guess the song of the day, or rank his songs blind.']];
-  const welcome = () => `<section id="hi"><h1>Welcome to 999 WRLD</h1><p>Juice WRLD left behind way more music than he ever got to drop. This is where it all lives: the songs he put out, the ones that leaked, and the original files and studio sessions behind them. ${full() ? `There are ${W.all.length.toLocaleString()} songs here. Pick one and press play.` : 'You’re seeing the official songs for now. <a href="#connect">Connect your comp</a> to play them and get the rest.'}</p><p class="now-n" data-live="all"></p><ul>${DO.map(d => `<li><a href="#${d[0]}">${d[1]}</a><span>${d[2]}</span></li>`).join('')}</ul></section>`;
+  const welcome = () => `<section id="hi"><h1>Welcome to 999 WRLD</h1><p>Juice WRLD left behind way more music than he ever got to drop. This is where it all lives: the songs he put out, the ones that leaked, and the original files and studio sessions behind them. ${full() ? `There are ${W.all.length.toLocaleString()} songs here. Pick one and press play.` : 'The rest of the songs are loading.'}</p><p class="now-n" data-live="all"></p><ul>${DO.map(d => `<li><a href="#${d[0]}">${d[1]}</a><span>${d[2]}</span></li>`).join('')}</ul></section>`;
+  // Everything that happened to a song on today's date in an earlier year, oldest first
+  function onThisDay() {
+    const now = W.today(), hits = new Map(), put = (d, what, s, f) => { const k = s.id+what+d; if (d?.length === 8 && d.slice(4) === now.slice(4) && d < now.slice(0,4) && !hits.has(k)) hits.set(k, {d, what, s, f}); };
+    for (const s of W.all) { put(s.rec, 'Recorded', s); put(s.rel, 'Released', s); }
+    if (!items.length) restock(); const leaks = items.filter(x => x.s && x.kind !== 'session' && x.added?.slice(4) === now.slice(4)), crowd = {}; for (const x of leaks) crowd[x.added] = (crowd[x.added] || 0) + 1;
+    for (const x of leaks) if (crowd[x.added] <= 200) put(x.added, 'Leaked', x.s, x.f); // hundreds on one date is the day a whole archive was added, not a leak
+    return [...hits.values()].sort((a, b) => a.d - b.d);
+  }
+  const ago = n => `${n} year${n === 1 ? '' : 's'} ago`;
+  const dayBox = l => { const t = W.today(); return `<section id="day"><div class="sh"><h2>On this day</h2><p>${W.MON[+t.slice(4,6)-1]} ${+t.slice(6)} in past years</p></div><div class="day">${l.map(o => `<a class="row" href="#song-${o.s.id}">${sleeve(o.s, o.f)}<span class="t"><b>${esc(o.f ? o.f.label : o.s.title)}</b><small>${o.what} ${ago(t.slice(0,4) - o.d.slice(0,4))}</small></span><span class="n">${o.d.slice(0,4)}</span></a>`).join('')}</div>${l.some(o => best(o.s)) ? '<div class="acts"><button class="btn alt" id="d-play" type="button">Play these</button></div>' : ''}</section>`; };
   W.page('home', {grows:true, render(root) {
     let at;
-    const L = W.line; if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
+    const L = W.line, days = onThisDay(); if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
     root.innerHTML = `${welcome()}<div class="front">
       <section id="news"><div class="sh"><h2>News</h2><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
-      ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().slice(0, 12).map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : '<p><a href="#connect">Connect your comp</a> to see them.</p>'}</section>` : ''}
+      ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().slice(0, 12).map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : '<p>Loading the songs.</p>'}</section>` : ''}
       <section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
       <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>
-    </div>
+    </div>${days.length ? dayBox(days) : ''}
     <p class="key"><b id="full-note">${W.full?.note() || ''}</b></p>
     <section class="vault"><h2>Longest in the vault</h2><p class="sub">Recorded, then held the longest before release.</p><div id="vault"></div></section>`;
     askNews();
@@ -64,6 +74,7 @@
     $('t-play').onclick = () => playSongs(L, L[at]);
     $('t-any').onclick = () => { lucky = true; show(L.indexOf(draft(L))); if (best(L[at])) playSongs(L, L[at]); };
     show(at);
+    if ($('d-play')) $('d-play').onclick = () => { const l = [...new Set(days.map(o => o.s))].filter(best); playSongs(l, l[0]); };
 
     $('vault').innerHTML = W.all.filter(s => waited(s) != null).sort((a,b) => waited(b)-waited(a)).slice(0,6).map((s, i, l) => `<a href="#song-${s.id}" style="--w:${waited(s)/waited(l[0])}">${sleeve(s)}<span class="t"><b>${esc(s.short)}</b><small>Recorded ${date(s.rec)}, released ${date(s.rel)}</small></span><strong>${years(waited(s))}</strong></a>`).join('') || '<p>No song here has both dates yet.</p>';
   }});
@@ -97,7 +108,7 @@
   const allSongs = sf, leakSet = Object.assign(W.store.get('leaks', {q:'', era:'', by:'added'}), {list:'un'});
   const listPage = leaks => root => {
     const sf = leaks ? leakSet : allSongs, opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
-    root.innerHTML = `<div class="flag"><h1>${leaks ? 'New leaks' : 'Songs'}</h1><p id="s-n" role="status"></p></div>${full() && !leaks ? `<div class="lists" id="s-lists" role="group" aria-label="Which songs">${LISTS.map(l => `<button type="button" class="btn alt" data-l="${l[0]}">${l[1]}${l[3] || l[0] === 'edit' ? ' <small></small>' : ''}</button>`).join('')}</div>` : ''}<div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}"><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[...(leaks ? [['added','Newest leak']] : []),['era','By era, A to Z'],['rec','Recorded, oldest first'],...(leaks ? [] : [['new','Newest release']]),['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play this list</button></div>' : ''}<div id="s-list"></div>`;
+    root.innerHTML = `<div class="flag"><h1>${leaks ? 'New leaks' : 'Songs'}</h1><p id="s-n" role="status"></p></div>${full() && !leaks ? `<div class="lists" id="s-lists" role="group" aria-label="Which songs">${LISTS.map(l => `<button type="button" class="btn alt" data-l="${l[0]}">${l[1]}${l[3] || l[0] === 'edit' ? ' <small></small>' : ''}</button>`).join('')}</div>` : ''}<div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}"><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[...(leaks ? [['added','Newest leak']] : []),['era','By era, A to Z'],['rec','Recorded, oldest first'],...(leaks ? [] : [['new','Newest release']]),['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b></p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play this list</button></div>' : ''}<div id="s-list"></div>`;
     const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
     const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), recOf = x => x.s?.rec || '', lastOf = x => x.out && x.s ? last(x.s) : '', sorts = {added:(a,b) => a.added > b.added ? -1 : a.added < b.added ? 1 : byEra(a,b), rec:(a,b) => !recOf(a)-!recOf(b) || (pad(recOf(a)) < pad(recOf(b)) ? -1 : pad(recOf(a)) > pad(recOf(b)) ? 1 : byEra(a,b)), new:(a,b) => lastOf(a) > lastOf(b) ? -1 : lastOf(a) < lastOf(b) ? 1 : byEra(a,b), az:(a,b) => abc.compare(a.t, b.t), len:(a,b) => lenOf(b)-lenOf(a)};
     const right = x => `${x.kind === 'song' || x.kind === 'edit' && lenOf(x) ? `<span class="st">${leaks ? dayOf(x.added) : ''}</span> ${x.f?.est ? 'About ' : ''}${time(lenOf(x))}` : (leaks && x.added ? `<span class="st">${dayOf(x.added)}</span> ` : '') + mb(x.f.size)}`;
@@ -211,17 +222,6 @@
   function onFile(s, root) { root.onclick = async ev => { const z = ev.target.closest('[data-s]'); if (z) return playSession(s.files.find(x => x.id === z.dataset.s), z); const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
       if (PLAY.test(f.name)) { const l = s.files.filter(x => x.kind === f.kind && PLAY.test(x.name)); W.player?.play(l.map(track), l.indexOf(f)); return; }
       b.disabled = true; try { const u = URL.createObjectURL(await W.comp.load(f, p => { b.textContent = Math.round(p*100)+'%'; })), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); b.textContent = 'Saved'; } catch { b.textContent = 'Try again'; } b.disabled = false; }; }
-
-  // ---- Connect ----
-  const missing = () => { const l = W.known.filter(s => !s.files?.length); return l.length ? `<section><h2>${l.length} official song${l.length > 1 ? 's' : ''} not found in your comp</h2><p class="sub">Left out of the site. If you do have one, its file name didn’t match.</p><p class="names">${l.map(s => `<a href="#song-${s.id}">${esc(s.short)}</a>`).join('')}</p></section>` : ''; };
-  W.page('connect', {title:'Connect my comp', render(root) {
-    const C = W.comp, on = C.connected;
-    root.innerHTML = `<div class="stack"><div class="top"><h1>${on ? 'Your comp is connected' : 'Connect my comp'}</h1><p>${on ? `${C.files.length.toLocaleString()} files and ${W.all.length.toLocaleString()} songs. New uploads to Filen show up here by themselves.` : 'Paste the Filen link to your compilation folder. You only do this once on each device.'}</p></div>
-      <form id="c-form"><label for="c-link">${on ? 'Use a different link' : 'Filen folder link'}</label><div class="acts"><input class="field" id="c-link" type="password" autocomplete="off" placeholder="https://app.filen.io/#/f/..."><button class="btn" type="submit">Connect</button></div><p id="c-msg" role="status"></p></form>
-      <p>The link is saved on this device only. Files go from Filen straight to your browser.</p>${on ? '<div class="acts"><a class="btn" href="#songs">See the songs</a><button class="btn alt" type="button" id="c-off">Remove from this device</button></div>' : ''}${on ? missing() : ''}</div>`;
-    root.querySelector('#c-off')?.addEventListener('click', C.forget);
-    root.querySelector('#c-form').onsubmit = async ev => { ev.preventDefault(); const b = ev.target.querySelector('button'), m = root.querySelector('#c-msg'); b.disabled = true; m.insertAdjacentHTML('afterend', Feel.LOOK); try { await C.connect(root.querySelector('#c-link').value); await Feel.lookDone(); if (W.now === 'connect') W.go('songs'); } catch (e) { root.querySelector('.look')?.remove(); m.textContent = e.message; b.disabled = false; } };
-  }});
 
   // ---- Song ----
   W.page('song', {grows:true, title:a => W.byId.get(a)?.short || 'Song', render(root, a) {
