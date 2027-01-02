@@ -96,7 +96,8 @@
   async function measureAll() { // songs already read come from the saved list; the rest are read quietly, a few at a time
     const run = ++lensRun, todo = C.files.filter(f => f.est && lens[f.id] === undefined), total = todo.length; if (!total) return;
     let n = 0, bad = 0, pct = -1; const keep = () => idb('readwrite', s => s.put(lens,'lens')).catch(() => {}), tell = () => W.onlens.forEach(f => { try { f(); } catch (e) { console.error(e); } });
-    await Promise.all(Array.from({length:6}, async () => { while (n < total && run === lensRun && bad < 12) { const f = todo[n++]; try { await measureFile(f); bad = 0; } catch { bad++; }
+    await Promise.all(Array.from({length:6}, async () => { while (n < total && run === lensRun && bad < 12) { if (W.songLoading?.()) { await new Promise(r => setTimeout(r, 400)); continue; } const f = todo[n++]; // music comes first
+      try { await measureFile(f); bad = 0; } catch { bad++; }
       const p = Math.floor(n/total*100); if (p !== pct) { pct = p; say(`Reading song lengths, ${p}%`); } if (n % 150 === 0) { keep(); tell(); } } }));
     if (run !== lensRun) return; say(''); await keep(); tell();
   }

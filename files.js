@@ -338,12 +338,12 @@
     st.sb = src.addSourceBuffer('audio/mpeg'); if (st.secs) src.duration = st.secs; feed(); if (wants) start(); paintBar(); changed();
   }
   async function wavStart(t, my, slow) { // true once the opening is playing
-    const got = loads.get(t.id)?.got; if (stream || !got || ![0,1,2,3].every(i => got[i]) || t.cf.size < 8*MB) return;
-    const st = {secs:0, limit:0, blob:null, want:null}, b = await new Blob(got.slice(0, 4)).arrayBuffer(), d = new DataView(b), tag = i => String.fromCharCode(d.getUint8(i), d.getUint8(i+1), d.getUint8(i+2), d.getUint8(i+3));
+    const got = loads.get(t.id)?.got; const size = t.take?.size ?? t.cf.size, need = t.take ? 2 : 4; if (stream || !got || size < need*2*MB) return; for (let i = 0; i < need; i++) if (!got[i]) return;
+    const st = {secs:0, limit:0, blob:null, want:null}, b = await new Blob(got.slice(0, need)).arrayBuffer(), d = new DataView(b), tag = i => String.fromCharCode(d.getUint8(i), d.getUint8(i+1), d.getUint8(i+2), d.getUint8(i+3));
     if (my !== turn || stream || cache.has(t.id) || tag(0) !== 'RIFF') return; let rate = 0, block = 1;
     for (let at = 12; at+8 < b.byteLength;) { const n = d.getUint32(at+4, true), id = tag(at);
       if (id === 'fmt ') { rate = d.getUint32(at+16, true); block = d.getUint16(at+20, true) || 1; }
-      if (id === 'data') { if (!rate) return; const real = Math.min(n, t.cf.size-at-8), have = Math.floor((b.byteLength-at-8)/block)*block; if (have >= real) return;
+      if (id === 'data') { if (!rate) return; const real = Math.min(n, size-at-8), have = Math.floor((b.byteLength-at-8)/block)*block; if (have >= real) return;
         d.setUint32(at+4, have, true); d.setUint32(4, at+have, true); st.secs = real/rate; st.limit = have/rate;
         clearTimeout(slow); stream = st; loading = false; told = ''; point(new Blob([b.slice(0, at+8+have)], {type:'audio/wav'})); session(); if (wants) start(); paintBar(); changed(); return; }
       at += 8+n+(n&1); }

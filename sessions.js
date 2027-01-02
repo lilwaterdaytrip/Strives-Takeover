@@ -41,10 +41,16 @@
     const b = await opened(e, await read(file, e.at, 2600, null, 'high')), d = view(b), str = (a, n) => latin.decode(b.subarray(a, a+n)).split('\0')[0];
     for (let p = 12; p+8 <= b.length;) { const n = d.getUint32(p+4, true); if (str(p, 4) === 'bext' && p+346 <= b.length) { const date = str(p+328, 10), time = str(p+338, 8); if (/^\d{4}-\d\d-\d/.test(date) && /^\d\d:\d\d/.test(time)) { e.date = date.length < 10 && e.day.startsWith(date) ? e.day : date; e.time = time; } return; } p += 8+n+(n & 1); }
   }
-  async function sound(file, e, on) {
+  async function sound(file, e, on, part) { // unpacked as it arrives and handed on in 1 MB pieces, so a long take can start before it is all here
     if (e.from == null) await opened(e, await read(file, e.at, 2600, null, 'high'));
-    const b = new Blob([await read(file, e.from, e.packed, on, 'high')], {type:'audio/wav'}); if (!e.way) return b;
-    return new Blob([await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], {type:'audio/wav'});
+    const pieces = [], end = e.from+e.packed, cuts = []; for (let a = e.from; a < end; a = (Math.floor(a/MB)+1)*MB) cuts.push(a);
+    let held = [], size = 0, done = 0, stop = false, next = 0; const give = last => { while (size >= MB || last && size) { const b = new Blob(held), p = b.slice(0, MB); held = b.size > MB ? [b.slice(MB)] : []; size = Math.max(0, b.size-MB); pieces.push(p); part?.(pieces.length-1, p); } };
+    const got = cuts.map(() => { let ok, no; const p = new Promise((a, b) => { ok = a; no = b; }); p.catch(() => {}); return {p, ok, no}; });
+    const work = async () => { while (next < cuts.length && !stop) { const i = next++; try { got[i].ok(await read(file, cuts[i], (cuts[i+1] ?? end)-cuts[i], null, 'high')); on?.(++done/cuts.length); } catch (x) { stop = true; got.forEach(g => g.no(x)); } } };
+    for (let i = 0; i < 4; i++) work();
+    let i = 0, s = new ReadableStream({async pull(c) { if (i >= got.length) return c.close(); c.enqueue(await got[i].p); got[i++] = null; }}); if (e.way) s = s.pipeThrough(new DecompressionStream('deflate-raw'));
+    const r = s.getReader(); try { for (;;) { const {done, value} = await r.read(); if (done) break; held.push(value); size += value.length; if (size >= MB) give(); } } catch (x) { stop = true; throw x; } give(true);
+    return new Blob(pieces, {type:'audio/wav'});
   }
   const secs = t => t.slice(0,2)*3600 + t.slice(3,5)*60 + +t.slice(6,8);
   const before = (a, b) => { if (!a.time || !b.time) return false; if (a.date !== b.date) return a.date.length === 10 && b.date.length === 10 && a.date < b.date; const d = secs(b.time)-secs(a.time); return d > 0 && (a.date.length === 10 || d < 3600); }; // with the day's last digit missing, a big jump means another night
@@ -66,7 +72,7 @@
         if (h.seen !== e) { h.seen = e; const had = h.last; if (e.time) { if (had && e.date.length < 10 && e.date === had.date && secs(had.time)-secs(e.time) > 3600) h.turn++; h.last = e; h.key = `${e.date.padEnd(10, '0')}|${h.turn}|${e.time}`; } else h.key ??= ''; } // some files lose the last digit of the day, so a clock that jumps back means midnight passed
         if (!best || h.key < best.key) best = h; }
       if (!best) return false; const e = best.l[best.i++], no = queue.length+1;
-      queue.push({id:`${file.id}/${e.name}`, title:`${name}, take ${no} of ${total}`, sub:when(e), song:file.song, cf:file, ext:'', part:true, take:e, load:on => sound(file, e, on)}); return true;
+      queue.push({id:`${file.id}/${e.name}`, title:`${name}, take ${no} of ${total}`, sub:when(e), song:file.song, cf:file, ext:'wav', part:true, take:e, load:(on, part) => sound(file, e, on, part)}); return true;
     }
     const P = W.player; let wake = null; const heard = () => { wake?.(); wake = null; };
     const fill = async () => { // keeps the next takes lined up while this session plays, and stops when something else does
