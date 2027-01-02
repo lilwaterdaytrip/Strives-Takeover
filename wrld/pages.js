@@ -82,8 +82,10 @@
     const text = new Map(W.all.map(s => [s, W.norm([s.title, ...s.prod, ...(s.studios||[]), ...(s.eng||[])].join(' ')) + ' ' + (s.keys||[]).join(' ')]));
     const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), sorts = {rec:(a,b) => (!a.rec)-(!b.rec) || (pad(a.rec) < pad(b.rec) ? -1 : 1), new:(a,b) => last(a) > last(b) ? -1 : 1, az:(a,b) => a.short.localeCompare(b.short), len:(a,b) => b.len-a.len};
     const right = s => `<span class="st">${LABEL[s.status]}</span> ${time(s.len)}`;
-    function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = from = Math.max(0, v0-12), b = to = Math.min(L.length, v1+12);
-      box.innerHTML = `<div style="transform:translateY(${a*ROW}px)">${L.slice(a,b).map(s => row(s, right(s))).join('')}</div>`; }
+    function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = Math.max(0, v0-8), b = Math.min(L.length, v1+8), html = (i, j) => L.slice(i, j).map((s, n) => `<div style="transform:translateY(${(i+n)*ROW}px)">${row(s, right(s))}</div>`).join('');
+      if (from < 0 || a >= to || b <= from) box.innerHTML = html(a, b); // otherwise keep the rows that stay and only draw the new ones
+      else { for (let i = from; i < a; i++) box.firstChild.remove(); for (let i = to; i > b; i--) box.lastChild.remove(); if (a < from) box.insertAdjacentHTML('afterbegin', html(a, from)); if (b > to) box.insertAdjacentHTML('beforeend', html(to, b)); }
+      from = a; to = b; }
     function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); L = W.all.filter(s => (!sf.st || (sf.st==='un' ? !isOut(s) : s.status===sf.st)) && (!sf.era || s.era===sf.era) && ws.every(w => text.get(s).includes(w))).sort(sorts[sf.by]);
       box.style.height = L.length*ROW + 'px'; $('s-n').textContent = L.length ? `${L.length.toLocaleString()} of ${W.all.length.toLocaleString()}` : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set('songs', sf); }
     if ($('s-play')) $('s-play').onclick = () => playSongs(L);

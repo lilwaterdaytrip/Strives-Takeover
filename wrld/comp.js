@@ -87,6 +87,7 @@
   const lenFile = s => { const ok = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), b = W.best?.(s); return ok(b) ? b : (s.files||[]).find(ok); }; // the version Play uses
   const setLen = (s, n) => { if (n) { s.len = Math.floor(n); s.est = false; } };
   async function measure(s) { const f = s.est && lenFile(s); if (!f) return false; lens[f.id] ??= await seconds(f); setLen(s, lens[f.id]); return !s.est; }
+  Object.assign(C, {peek, lenFile, idb});
   C.measure = s => measure(s).catch(() => false);
   async function measureAll() { // songs already read come from the saved list; the rest are read quietly, a few at a time
     const run = ++lensRun, todo = W.all.filter(s => s.est && lens[lenFile(s)?.id] === undefined), total = todo.length; if (!total) return;
@@ -163,7 +164,7 @@
   }
   async function forget() { try { await idb('readwrite', s => s.clear()); } catch {} location.reload(); }
   async function start() {
-    let raw, l; try { lens = await idb('readonly', s => s.get('lens')) || {}; l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
+    let raw, l; try { await C.covers?.().catch(() => {}); lens = await idb('readonly', s => s.get('lens')) || {}; l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
     if (!l) return; if (raw) await use(raw);
     if (Date.now() - l.at > 216e5 || !raw) try { const now = await pull(l.link); if (!raw || now.length !== raw.length || now.some((r,i) => r[0] !== raw[i][0])) await use(now); else say(''); await idb('readwrite', s => { s.put(now,'list'); return s.put({link:l.link, at:Date.now()},'link'); }); } catch { say(''); } // keep the saved list when offline
   }

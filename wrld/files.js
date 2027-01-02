@@ -359,6 +359,7 @@
   function session() {
     if (!ms || !window.MediaMetadata) return;
     ms.metadata = new MediaMetadata({title:cur.title, artist:cur.song ? 'Juice WRLD' : cur.sub || '', album:cur.song?.project?.name || cur.sub || ''});
+    const t = cur, m = ms.metadata; if (t.song) W.coverArt?.(t.song).then(u => { if (u && cur === t && ms.metadata === m) m.artwork = [{src:u, sizes:'640x640', type:'image/webp'}]; });
   }
   function where() { try { if (isFinite(audio.duration) && audio.duration > 0) ms?.setPositionState?.({duration:audio.duration, position:Math.min(audio.currentTime, audio.duration), playbackRate:1}); } catch {} }
   function handlers() {

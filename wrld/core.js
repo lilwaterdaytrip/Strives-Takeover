@@ -64,7 +64,8 @@ window.W = (() => {
 
   // Original sleeve art, drawn from the song's own numbers. One small inline SVG, no images to download.
   const sleeveCache = new Map();
-  function sleeve(s) {
+  function sleeve(s) { // the real cover when the comp has one (covers.js)
+    const real = W.cover?.(s); if (real) return real;
     if (sleeveCache.has(s.id)) return sleeveCache.get(s.id);
     const e = era(s.recEra), r = rng(s.id), k = Math.floor(r()*5), f = n => n.toFixed(1); let g = '';
     const flip = r() < .5, back = flip ? e.hot : e.ink, a = e.bg, b = flip ? e.ink : e.hot, n = 3 + Math.floor(r()*5), rot = Math.floor(r()*360);
@@ -73,7 +74,7 @@ window.W = (() => {
     if (k === 2) { const p=[]; const c=5+n; for(let i=0;i<c*2;i++){const R=i%2?18+r()*8:44,t=Math.PI*i/c;p.push(f(50+R*Math.cos(t))+','+f(50+R*Math.sin(t)))} g=`<polygon points="${p.join(' ')}" fill="${a}"/><circle cx="50" cy="50" r="${f(7+r()*9)}" fill="${b}"/>`; }
     if (k === 3) g = `<path d="M50 86C8 56 14 18 36 18c9 0 14 8 14 13 0-5 5-13 14-13 22 0 28 38-14 68z" fill="${a}" transform="rotate(${rot%40-20} 50 50)"/><path d="M54 14 42 42l14 8-12 40" fill="none" stroke="${back}" stroke-width="5"/>`;
     if (k === 4) for (let i=0;i<9;i++) { const h = 12+r()*70; g += `<rect x="${9+i*9.4}" y="${f(50-h/2)}" width="5.6" height="${f(h)}" fill="${i===n?a:b}"/>`; }
-    const svg = `<svg class="sleeve" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${back}"/>${g}</svg>`;
+    const svg = `<svg class="sleeve" data-c="${s.id}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${back}"/>${g}</svg>`;
     sleeveCache.set(s.id, svg); return svg;
   }
 
