@@ -1,8 +1,8 @@
 # Checks the server by itself: python tests/server.py
-import subprocess,json,urllib.request,urllib.parse,os,sys,re,concurrent.futures as cf
+import base64,subprocess,json,urllib.request,urllib.parse,os,sys,re,concurrent.futures as cf
 H=os.path.dirname(os.path.abspath(__file__))
 def start(*a):
-    p=subprocess.Popen(['deno','run','--no-prompt','--allow-net=127.0.0.1',os.path.join(H,'server.js'),'0',*a],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True);l=p.stdout.readline();assert l.startswith('ready'),l;return p,'http://127.0.0.1:'+l.split()[1]
+    p=subprocess.Popen(['deno','run','--no-prompt','--allow-net=127.0.0.1','--allow-read='+os.path.dirname(H),os.path.join(H,'server.js'),'0',*a],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True);l=p.stdout.readline();assert l.startswith('ready'),l;return p,'http://127.0.0.1:'+l.split()[1]
 def call(u,path,body=None,key=None,ip='1.1.1.1',raw=None):
     r=urllib.request.Request(u+('/api/' if re.match('sync|song',path) else '/v1/')+path,data=raw if raw is not None else None if body is None else json.dumps(body).encode(),headers={'cf-connecting-ip':ip,**({'Authorization':'Bearer '+key} if key else {})})
     try:
@@ -15,6 +15,12 @@ def join(u,user,email,name=None,ip='1.1.1.1',**k): # a whole sign-up: ask, read 
     return call(u,'verify',{'ticket':a['ticket'],'code':mails(u,email)[-1]},ip=ip) if s==200 else (s,a)
 def enter(u,email,ip='1.1.1.1'):
     s,a=call(u,'signin',{'email':email},ip=ip);return call(u,'verify',{'ticket':a['ticket'],'code':mails(u,email)[-1]},ip=ip) if s==200 else (s,a)
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(s,*a):return None
+def google(u,ip='1.1.1.1',state=None,**who): # press the button, be someone at Google, come back: (ticket, code)
+    a=call(u,'google',{},ip=ip)[1];st=state or urllib.parse.parse_qs(urllib.parse.urlparse(a['url']).query)['state'][0]
+    try:urllib.request.build_opener(Stay).open(u+'/v1/google/back?'+urllib.parse.urlencode({'state':st,'code':base64.b64encode(json.dumps(who).encode()).decode()}))
+    except urllib.error.HTTPError as e:assert e.code==302;return {'google':True,'ticket':a['ticket'],'code':e.headers['Location'].split('#google-')[1]}
 if __name__=='__main__':
     bad=0
     def ok(n,c,x=''):
@@ -40,6 +46,13 @@ if __name__=='__main__':
         s,b=join(u,'another','one@example.com',ip='8.0.0.8');ok('signing up twice with one email opens the same account',s==200 and b['username']=='new.one' and b['had'] is True and c('check?u=another')[1]['free'],(s,b))
         ok('an email that can’t be sent says so',c('signup',{'username':'failer','name':'x','email':'fail@b.co'},ip='8.0.0.9')[0]==502);ok('no email set up, no sign-in',call(z,'signin',{'email':'a@b.co'})[0]==503)
         t=c('email',{'email':'two@b.co'},K)[1]['ticket'];r=c('verify',{'ticket':t,'code':mails(u,'two@b.co')[-1]});ok('the email can be changed',r==(200,{'email':'t•••@b.co'}) and enter(u,'two@b.co',ip='8.0.1.1')[1]['username']=='new.one',r);t=c('email',{'email':'friend@b.co'},K)[1]['ticket'];ok('but not to somebody else’s',c('verify',{'ticket':t,'code':mails(u,'friend@b.co')[-1]})[0]==409)
+        V=lambda b:c('verify',b);F=lambda b,user,ip='6.0.0.1':c('finish',{**b,'username':user,'name':user},ip=ip)
+        g=google(u,sub='1',email='New@gmail.com');s,b=V(g);ok('Google: someone new picks a username first',s==200 and b=={'pick':True,'email':'n•••@gmail.com'} and F(g,'admin')[0]==400 and F(g,'friend')[0]==409,(s,b));s,b=F(g,'goog');ok('and then has an account',s==200 and b['username']=='goog' and c('me',None,b['key'])[0]==200 and F(g,'goog2')[0]==410,(s,b))
+        s,b=V(google(u,sub='1',email='renamed@gmail.com'));ok('the same Google account comes back, even with a new email',s==200 and b['username']=='goog',(s,b));ok('an emailed code opens it too',enter(u,'new@gmail.com',ip='6.0.0.2')[1]['username']=='goog')
+        join(u,'mailer','mailer@gmail.com',ip='6.0.0.3');join(u,'worker','w@firm.co',ip='6.0.0.3');ok('Google joins an account with the same Gmail',V(google(u,sub='2',email='mailer@gmail.com'))[1]['username']=='mailer');ok('but another Google account can’t take it',V(google(u,sub='3',email='mailer@gmail.com'))[0]==409)
+        ok('other emails only when Google runs them',V(google(u,sub='4',email='w@firm.co',ip='6.0.0.4'))[0]==409 and V(google(u,sub='4',email='w@firm.co',hd='firm.co',ip='6.0.0.4'))[1]['username']=='worker')
+        m,x=google(u,sub='1',email='new@gmail.com',ip='6.0.0.5'),google(u,sub='9',email='evil@gmail.com',ip='6.0.0.5');ok('the code and the ticket only work together',all(V({**m,**y})[0]==410 for y in({'ticket':x['ticket']},{'code':x['code']},{'code':''},{'ticket':''})) and c('verify',{'ticket':m['ticket'],'code':m['code']})[0]==410)
+        ok('strange answers from Google are refused',[google(u,ip='6.0.0.6',**{'sub':'5','email':'z@gmail.com',**k})['code'] for k in({'email_verified':False},{'aud':'other'},{'iss':'https://evil.co'},{'exp':1},{'email':'x'},{'state':'nope'})]==['bad']*5+['late']);ok('the site knows what is switched on',c('ways')[1]=={'email':True,'google':True} and call(z,'ways')[1]=={'email':False,'google':False} and call(z,'google',{})[0]==503)
         ok('no key, no account',c('me')[0]==401 and c('me',None,'nope')[0]==401 and c('me',{'name':'x'})[0]==401 and c('delete',{})[0]==401 and c('email',{'email':'a@b.co'})[0]==401)
         s,_=c('sync',{'listens':[{'s':'lucid-dreams','t':40,'p':1},{'s':'734','t':9999999,'p':0}],'saves':[{'s':'734','on':True},{'s':'lucid-dreams','on':True}]},K);s,m=c('me',None,K2);T={t['song']:t for t in m['top']}
         ok('listening is saved to the account, on both devices',T['lucid-dreams']['seconds']==40 and T['lucid-dreams']['plays']==1,m);ok('impossible listening time is cut',m['seconds']<=90,m['seconds']);ok('hearts are saved, newest first',m['saved']==['lucid-dreams','734'],m['saved'])

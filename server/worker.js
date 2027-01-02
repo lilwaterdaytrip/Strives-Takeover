@@ -1,7 +1,7 @@
 // The 999 WRLD server: accounts, listening time, play counts and who is on the site right now.
 // It runs on Cloudflare (Workers, free plan) and keeps everything in one Durable Object with its own small database.
 // It shares nothing with any other app on the same Cloudflare account. Setup steps are in HANDOFF.md.
-// People sign in with a code sent to their email. Emails, codes, sign-in keys and network addresses are only stored hashed.
+// People sign in with Google or with a code sent to their email. Emails, codes, sign-in keys and network addresses are only stored hashed.
 
 const CORS = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, content-type', 'Access-Control-Allow-Methods':'GET, POST', 'Access-Control-Max-Age':'86400'}; // no cookies are used, so any page may ask
 const json = (o, status = 200) => Response.json(o, {status, headers:{...CORS, 'Cache-Control':'no-store'}});
@@ -40,6 +40,8 @@ const plainName = n => typeof n === 'string' ? n.replace(/[\p{Cc}\u061c\u200b\u2
 const nameWrong = n => [...n].length > 30 || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(n) ? 'Use 1 to 30 characters for your display name.' : blocked(n) ? 'That display name isn’t allowed. Try another one.' : '';
 const plainMail = e => { const m = typeof e === 'string' ? e.trim().toLowerCase() : ''; return m.length <= 254 && /^[^\s@<>()",:;\\[\]]{1,64}@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]+$/.test(m) ? m : ''; };
 
+const hintOf = m => m[0] + '•••' + m.slice(m.indexOf('@'));
+
 // ---- Email, sent through Brevo. MAIL_KEY and MAIL_FROM are secrets in Cloudflare's settings, never in this file. ----
 async function post(env, to, code) {
   const text = `Your 999 WRLD code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email. Nobody can get in without the code.`;
@@ -50,15 +52,24 @@ async function post(env, to, code) {
 
 const HOUR = 3600e3, KEYS = 10, SAVES = 5000, TAKEN = 'That username is taken. Try another one.', BADMAIL = 'That email doesn’t look right. Check it and try again.';
 
+// ---- Google. GOOGLE_ID and GOOGLE_SECRET are secrets in Cloudflare's settings too. Only the email address is asked for. ----
+async function googleSays(env, code, back) { // trades the code Google sent along for who it was. This comes straight from Google, so it can be believed
+  const r = await fetch(env.GOOGLE_TOKEN || 'https://oauth2.googleapis.com/token', {method:'POST', body:new URLSearchParams({code, client_id:env.GOOGLE_ID, client_secret:env.GOOGLE_SECRET, redirect_uri:back, grant_type:'authorization_code'}), signal:AbortSignal.timeout(10e3)});
+  if (!r.ok) throw Error('google ' + r.status);
+  const part = (await r.json()).id_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'), o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
+  if (o.aud !== env.GOOGLE_ID || !/^(https:\/\/)?accounts\.google\.com$/.test(o.iss) || !(o.exp * 1000 > Date.now()) || !o.sub) throw Error('google token'); return o;
+}
+
 export class Hub {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.sql = (q, ...v) => ctx.storage.sql.exec(q, ...v).toArray();
     this.sql(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, low TEXT NOT NULL UNIQUE, code TEXT NOT NULL, made INTEGER NOT NULL, synced INTEGER NOT NULL)`);
-    if (!this.sql(`PRAGMA table_info(users)`).some(c => c.name === 'email')) { // low is the username and name the display name. code is no longer used
-      for (const c of [`color TEXT NOT NULL DEFAULT '${COLORS[0]}'`, `findable INTEGER NOT NULL DEFAULT 1`, `invite TEXT`, `inviter INTEGER`, `email TEXT`, `hint TEXT`]) this.sql(`ALTER TABLE users ADD COLUMN ${c}`);
+    const has = this.sql(`PRAGMA table_info(users)`).map(c => c.name); // low is the username and name the display name. code is no longer used
+    if (!has.includes('google')) {
+      for (const c of [`color TEXT NOT NULL DEFAULT '${COLORS[0]}'`, `findable INTEGER NOT NULL DEFAULT 1`, `invite TEXT`, `inviter INTEGER`, `email TEXT`, `hint TEXT`, `google TEXT`]) if (!has.includes(c.split(' ')[0])) this.sql(`ALTER TABLE users ADD COLUMN ${c}`);
       this.sql(`UPDATE users SET code = ''`);
     }
-    this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)`); this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_invite ON users (invite)`);
+    this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)`); this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_invite ON users (invite)`); this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users (google)`);
     this.sql(`CREATE TABLE IF NOT EXISTS codes (ticket TEXT PRIMARY KEY, code TEXT NOT NULL, kind TEXT NOT NULL, user INTEGER, email TEXT NOT NULL, hint TEXT NOT NULL, data TEXT NOT NULL, tries INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`);
     this.sql(`CREATE TABLE IF NOT EXISTS keys (key TEXT PRIMARY KEY, user INTEGER NOT NULL, made INTEGER NOT NULL) WITHOUT ROWID`);
     this.sql(`CREATE INDEX IF NOT EXISTS keys_user ON keys (user)`);
@@ -74,12 +85,14 @@ export class Hub {
       if (path === 'live') return this.join(req, url);
       if (path === 'song' && req.method === 'GET') { const id = url.searchParams.get('id') || ''; return SONG.test(id) ? json({plays:this.playsOf(id)}) : no(400, 'No such song'); }
       const get = req.method === 'GET', ip = (await hash('ip ' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+      if (path === 'ways' && get) return json({email:this.canMail(), google:this.canGoogle()}); if (path === 'google/back' && get) return this.googleBack(url);
       if (path === 'check' && get) return this.check(url.searchParams.get('u'), ip);
       if (!get && req.method !== 'POST' || get && path !== 'me') return no(405, 'Wrong method');
       if (+req.headers.get('content-length') > 6e5) return no(413, 'Too much at once');
       const text = await req.text(); if (text.length > 6e5) return no(413, 'Too much at once');
       let b; try { b = JSON.parse(text || '{}'); } catch { return no(400, 'Bad request'); } if (!b || typeof b !== 'object') return no(400, 'Bad request');
       if (path === 'signup') return this.signup(b, ip); if (path === 'signin') return this.signin(b, ip); if (path === 'verify') return this.verify(b);
+      if (path === 'google') return this.google(url, ip); if (path === 'finish') return this.finish(b, ip);
       const sent = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), key = sent && await hash(sent), me = key && this.sql(`SELECT users.* FROM keys JOIN users ON users.id = keys.user WHERE keys.key = ?`, key)[0];
       if (sent && !me) return no(401, 'Signed out');
       if (me && this.over('me ' + me.id, 1500, HOUR)) return no(429, 'Too much at once. Try again in an hour.');
@@ -106,12 +119,24 @@ export class Hub {
     if (this.over('check ' + ip, 120, HOUR / 6)) return no(429, 'Too many checks. Wait ten minutes.');
     const u = plainUser(name), error = userWrong(u) || (this.taken(u) ? TAKEN : ''); return json({username:u, free:!error, ...(error && {error})});
   }
+  canMail() { return !!(this.env.MAIL_KEY && this.env.MAIL_FROM); }
+  canGoogle() { return !!(this.env.GOOGLE_ID && this.env.GOOGLE_SECRET); }
+  // What someone picked for a new account, or what is wrong with it
+  picked(b) {
+    const username = plainUser(b.username), name = plainName(b.name), color = b.color ?? COLORS[0], from = String(b.invite || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const wrong = userWrong(username) || nameWrong(name) || (!COLORS.includes(color) ? 'Pick one of the colors.' : ''); if (wrong) return {error:no(400, wrong)};
+    if (this.taken(username)) return {error:no(409, TAKEN)}; if (from && !this.sql(`SELECT 1 FROM users WHERE invite = ?`, from).length) return {error:no(400, 'That invite code isn’t right. You can leave it empty.')};
+    return {username, name, color, from};
+  }
+  create(d, email, hint, google = null) {
+    const now = Date.now(), from = d.from ? this.sql(`SELECT id FROM users WHERE invite = ?`, d.from)[0]?.id ?? null : null;
+    return this.sql(`INSERT INTO users (name, low, code, made, synced, color, invite, inviter, email, hint, google) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, d.name, d.username, now, now, d.color, this.newInvite(), from, email, hint, google)[0].id;
+  }
+  async open(id, more) { const u = this.sql(`SELECT * FROM users WHERE id = ?`, id)[0]; return json({...this.profile(u), key:await this.newKeyFor(id), ...more}); }
   async signup(b, ip) {
-    const username = plainUser(b.username), name = plainName(b.name), color = b.color ?? COLORS[0], from = String(b.invite || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), email = plainMail(b.email);
-    const wrong = userWrong(username) || nameWrong(name) || (!COLORS.includes(color) ? 'Pick one of the colors.' : '') || (!email ? BADMAIL : ''); if (wrong) return no(400, wrong);
-    if (this.taken(username)) return no(409, TAKEN); if (from && !this.sql(`SELECT 1 FROM users WHERE invite = ?`, from).length) return no(400, 'That invite code isn’t right. You can leave it empty.');
+    const d = this.picked(b), email = plainMail(b.email); if (d.error) return d.error; if (!email) return no(400, BADMAIL);
     if (this.over('up ' + ip, 10, HOUR)) return no(429, 'Too many new accounts from here. Try again in an hour.');
-    return this.sendCode('signup', email, null, {username, name, color, from});
+    return this.sendCode('signup', email, null, d);
   }
   async signin(b, ip) {
     const email = plainMail(b.email); if (!email) return no(400, BADMAIL);
@@ -124,18 +149,53 @@ export class Hub {
   // Emails a code. Only the browser that asked gets the ticket that goes with it, so nobody else can try codes or spoil them.
   // With quiet, no email goes out but the answer is the same, so this can't be used to find out who has an account.
   async sendCode(kind, email, user, data, quiet) {
-    if (!this.env.MAIL_KEY || !this.env.MAIL_FROM) return no(503, 'Signing in isn’t switched on yet. Check back soon.');
+    if (!this.canMail()) return no(503, 'Signing in by email isn’t switched on yet. Check back soon.');
     const ticket = newKey(), code = sixDigits(), th = await hash(ticket), ch = await hash(ticket + ' ' + code), eh = await hash('mail ' + email), now = Date.now();
     if (this.over('mail ' + eh, 5, HOUR)) return no(429, 'That email was sent too many codes. Try again in an hour.');
-    if (!quiet && this.over('mail', 290, 24 * HOUR)) return no(503, 'Too many people are signing in today. Try again tomorrow.'); // the free plan sends 300 a day
+    if (!quiet && this.over('mail', 290, 24 * HOUR)) return no(503, this.canGoogle() ? 'No more codes can be sent today. Continue with Google instead, or try again tomorrow.' : 'Too many people are signing in today. Try again tomorrow.'); // the free plan sends 300 a day
     this.sql(`DELETE FROM codes WHERE until < ?`, now);
-    this.sql(`INSERT INTO codes VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`, th, ch, kind, user, eh, email[0] + '•••' + email.slice(email.indexOf('@')), JSON.stringify(data), now + 10 * 60e3);
+    this.sql(`INSERT INTO codes VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`, th, ch, kind, user, eh, hintOf(email), JSON.stringify(data), now + 10 * 60e3);
     if (!quiet) try { await post(this.env, email, code); } catch (e) { console.error(String(e)); this.sql(`DELETE FROM codes WHERE ticket = ?`, th); return no(502, 'The email couldn’t be sent. Try again in a minute.'); }
     return json({ticket});
   }
+  // Google: the browser that asks keeps a ticket, Google sends the person back to googleBack, and that hands the browser a code.
+  // Signing in takes both, so a link made by somebody else can't sign anyone in. Google only sees the ticket's hash.
+  async google(url, ip) {
+    if (!this.canGoogle()) return no(503, 'Signing in with Google isn’t switched on yet.'); if (this.over('google ' + ip, 20, HOUR)) return no(429, 'Too many tries. Try again in an hour.');
+    const ticket = newKey(), th = await hash(ticket), now = Date.now(); this.sql(`DELETE FROM codes WHERE until < ?`, now);
+    this.sql(`INSERT INTO codes VALUES (?, '', 'google', NULL, '', '', '{}', 0, ?)`, th, now + 10 * 60e3);
+    return json({ticket, url:`${this.env.GOOGLE_AUTH || 'https://accounts.google.com/o/oauth2/v2/auth'}?${new URLSearchParams({client_id:this.env.GOOGLE_ID, redirect_uri:url.origin + '/v1/google/back', response_type:'code', scope:'openid email', state:th, prompt:'select_account'})}`});
+  }
+  async googleBack(url) {
+    const to = a => new Response(null, {status:302, headers:{Location:`${url.origin}/#google-${a}`, 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer'}}), th = url.searchParams.get('state') || '', code = url.searchParams.get('code');
+    if (url.searchParams.get('error') || !code) return to('no');
+    const asked = () => this.sql(`SELECT 1 FROM codes WHERE ticket = ? AND kind = 'google' AND code = '' AND until > ?`, th, Date.now()).length; if (!asked()) return to('late');
+    let o; try { o = await googleSays(this.env, code, url.origin + '/v1/google/back'); } catch (e) { console.error(String(e)); return to('bad'); }
+    const email = plainMail(o.email); if (!email || String(o.email_verified) !== 'true') return to('bad');
+    const sure = /@(gmail|googlemail)\.com$/.test(email) || !!o.hd, mine = newKey(), ch = await hash(th + ' ' + mine), eh = await hash('mail ' + email), g = await hash('google ' + o.sub); if (!asked()) return to('late');
+    this.sql(`UPDATE codes SET code = ?, email = ?, hint = ?, data = ?, until = ? WHERE ticket = ?`, ch, eh, hintOf(email), JSON.stringify({g, sure}), Date.now() + 30 * 60e3, th); return to(mine);
+  }
+  // Who came back from Google: {c: the row, id: their account if they have one} or {error}
+  async fromGoogle(b) {
+    const th = await hash(String(b.ticket || '')), ch = await hash(th + ' ' + String(b.code || '')), c = this.sql(`SELECT * FROM codes WHERE ticket = ? AND kind = 'google' AND code = ? AND until > ?`, th, ch, Date.now())[0];
+    if (!c) return {error:no(410, 'That took too long. Press Continue with Google again.')};
+    const {g, sure} = JSON.parse(c.data); let id = this.sql(`SELECT id FROM users WHERE google = ?`, g)[0]?.id;
+    if (!id) { // an account made with the same email joins up, but only when Google itself runs that email
+      const u = this.sql(`SELECT id, google FROM users WHERE email = ?`, c.email)[0];
+      if (u && (!sure || u.google)) { this.sql(`DELETE FROM codes WHERE ticket = ?`, th); return {error:no(409, 'That email already has an account. Sign in with an emailed code instead.')}; }
+      if (u) { id = u.id; this.sql(`UPDATE users SET google = ? WHERE id = ?`, g, id); }
+    }
+    return {c, g, id};
+  }
+  async finish(b, ip) { // a new person from Google picked a username
+    const f = await this.fromGoogle(b); if (f.error) return f.error; let id = f.id;
+    if (!id) { const d = this.picked(b); if (d.error) return d.error; if (this.over('up ' + ip, 10, HOUR)) return no(429, 'Too many new accounts from here. Try again in an hour.'); id = this.create(d, f.c.email, f.c.hint, f.g); }
+    this.sql(`DELETE FROM codes WHERE ticket = ?`, f.c.ticket); return this.open(id);
+  }
   async verify(b) {
+    if (b.google === true) { const f = await this.fromGoogle(b); if (f.error) return f.error; if (!f.id) return json({pick:true, email:f.c.hint}); this.sql(`DELETE FROM codes WHERE ticket = ?`, f.c.ticket); return this.open(f.id); }
     const ticket = String(b.ticket || ''), th = await hash(ticket), ch = await hash(ticket + ' ' + String(b.code || '').replace(/\D/g, ''));
-    const c = this.sql(`SELECT * FROM codes WHERE ticket = ? AND until > ?`, th, Date.now())[0];
+    const c = this.sql(`SELECT * FROM codes WHERE ticket = ? AND kind <> 'google' AND until > ?`, th, Date.now())[0];
     if (!c || c.tries >= 5) return no(410, 'That code has run out. Ask for a new one.');
     if (c.code !== ch || c.kind === 'signin' && c.user === null) { this.sql(`UPDATE codes SET tries = tries + 1 WHERE ticket = ?`, th); return no(401, 'That code isn’t right. Check the email and try again.'); }
     this.sql(`DELETE FROM codes WHERE ticket = ?`, th); const own = this.sql(`SELECT id FROM users WHERE email = ?`, c.email)[0]?.id;
@@ -146,11 +206,10 @@ export class Hub {
     let id = own; // signing up with an email that has an account opens that account
     if (!id) {
       if (c.kind === 'signin') return no(410, 'That code has run out. Ask for a new one.');
-      const d = JSON.parse(c.data), now = Date.now(); if (this.taken(d.username)) return no(409, 'Someone just took that username. Go back and pick another one.');
-      const from = d.from ? this.sql(`SELECT id FROM users WHERE invite = ?`, d.from)[0]?.id ?? null : null;
-      id = this.sql(`INSERT INTO users (name, low, code, made, synced, color, invite, inviter, email, hint) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?) RETURNING id`, d.name, d.username, now, now, d.color, this.newInvite(), from, c.email, c.hint)[0].id;
+      const d = JSON.parse(c.data); if (this.taken(d.username)) return no(409, 'Someone just took that username. Go back and pick another one.');
+      id = this.create(d, c.email, c.hint);
     }
-    const u = this.sql(`SELECT * FROM users WHERE id = ?`, id)[0]; return json({...this.profile(u), key:await this.newKeyFor(id), had:!!own && c.kind === 'signup'});
+    return this.open(id, {had:!!own && c.kind === 'signup'});
   }
   newInvite() { let i; do i = invite(); while (this.sql(`SELECT 1 FROM users WHERE invite = ?`, i).length); return i; }
   profile(u) { return {username:u.low, name:u.name, color:u.color, findable:!!u.findable, invite:u.invite, email:u.hint, made:u.made}; }

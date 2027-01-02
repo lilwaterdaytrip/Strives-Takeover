@@ -96,14 +96,35 @@
     again.onclick = async () => { again.disabled = true; m.textContent = ''; try { ticket = (await ask(path, body)).ticket; m.textContent = 'Sent. Use the newest code.'; } catch (e) { m.textContent = e.message; } again.disabled = false; };
     $('#a-back').onclick = () => { draft = path === 'signup' ? body : null; W.route(); };
   }
+  // Google: this tab keeps a ticket, and the code it comes back with only works together with that ticket
+  const G = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+  const LATE = 'That took too long. Press Continue with Google again.', BACK = {no:'Google sign-in was cancelled.', late:LATE, bad:'Google couldn’t sign you in. Try again, or use your email.'};
+  const here = location.origin === new URL(API).origin; // Google only sends people back to the site itself, not to a copy on a computer
+  async function toGoogle() { const o = await ask('google', {}); sessionStorage.setItem('wrld.google', o.ticket); location.assign(o.url); }
+  W.page('google', {title:'Sign in', render(root, code) {
+    const ticket = sessionStorage.getItem('wrld.google'); sessionStorage.removeItem('wrld.google'); history.replaceState(null, '', '#account');
+    const stop = m => { hello = m; if (W.now === 'google') W.route(); };
+    root.innerHTML = '<div class="stack acct"><div class="top"><h1>Signing you in</h1></div></div>';
+    if (me) return void queueMicrotask(() => stop('')); if (BACK[code] || !ticket) return void queueMicrotask(() => stop(BACK[code] || LATE));
+    ask('verify', {google:true, ticket, code}).then(o => {
+      if (o.key) { signedIn(o); stop(''); return; } if (W.now !== 'google') return;
+      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Pick a username</h1><p>You’re using ${esc(o.email)}. You can change all of this later.</p></div><form id="a-pick" class="one">${fields({}, 'p')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div>`;
+      free(root, 'p'); form(root.querySelector('#a-pick'), async v => { signedIn(await ask('finish', {...v, ticket, code})); stop(''); });
+    }, e => stop(e.message));
+  }});
+  let ways = store.get('ways', null) || {email:true, google:false}; // what the server has switched on
   let draft = null, hello = ''; // what was typed, so going back doesn't lose it
   W.page('account', {title:() => me ? 'Account' : 'Sign in', render(root) {
     if (!me) {
       const d = draft || {}; draft = null;
-      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Keep what you listen to</h1><p>With an account, your saved songs and listening time follow you to any device. You don’t need one to play music.</p></div><div class="two">
+      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Keep what you listen to</h1><p>With an account, your saved songs and listening time follow you to any device. You don’t need one to play music. <a href="privacy.html">What the site keeps</a></p></div><p class="says" id="a-hello" role="status">${esc(hello)}</p>
+        <div id="a-g" hidden><button class="btn g" type="button">${G}Continue with Google</button><p class="says" role="status"></p></div><div class="two" id="a-e">
         <form id="a-in"><h2>Sign in</h2><label for="i-mail">Email</label><input class="field" id="i-mail" name="email" type="email" autocomplete="email" required maxlength="254"><p class="sub">We’ll email you a code. There’s no password.</p><button class="btn" type="submit">Email me a code</button><p class="says" role="status"></p></form>
-        <form id="a-up"><h2>Make an account</h2><label for="u-mail">Email</label><input class="field" id="u-mail" name="email" type="email" value="${esc(d.email || '')}" autocomplete="email" required maxlength="254"><p class="sub">Only used to send your sign-in codes. Nobody else sees it.</p>${fields(d, 'u')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div></div>`;
+        <form id="a-up"><h2>Make an account</h2><label for="u-mail">Email</label><input class="field" id="u-mail" name="email" type="email" value="${esc(d.email || '')}" autocomplete="email" required maxlength="254"><p class="sub">Only used to sign you in. Nobody else sees it.</p>${fields(d, 'u')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div></div>`;
       const go = (id, path) => form(root.querySelector(id), async v => { const o = await ask(path, v); if (W.now === 'account') codePage(root, path, v, o.ticket, r => { hello = r.had ? 'You already had an account with this email, so you’re signed in to that one.' : ''; W.route(); }); });
+      hello = ''; const show = () => { const g = root.querySelector('#a-g'), e = root.querySelector('#a-e'); if (!g || !e) return; g.hidden = !(ways.google && here); e.hidden = !ways.email; if (g.hidden && e.hidden) root.querySelector('#a-hello').textContent = 'Signing in isn’t switched on yet. Check back soon.'; };
+      show(); ask('ways').then(o => { ways = o; store.set('ways', o); show(); }, () => {});
+      root.querySelector('.g').onclick = async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await toGoogle(); } catch (e) { root.querySelector('#a-g .says').textContent = e.message; } b.disabled = false; };
       go('#a-in', 'signin'); go('#a-up', 'signup'); free(root, 'u'); return;
     }
     root.innerHTML = `<div class="stack acct"><div class="top"><div class="who">${face(me)}<div><h1>${esc(me.name)}</h1><p>@${esc(me.username || me.name.toLowerCase())}</p></div></div><p id="a-sum" role="status">Getting your listening time</p></div><div id="a-top"></div>
