@@ -1,7 +1,7 @@
 // The 999 WRLD server: accounts, listening time, play counts and who is on the site right now.
 // It runs on Cloudflare (Workers, free plan) and keeps everything in one Durable Object with its own small database.
 // It shares nothing with any other app on the same Cloudflare account. Setup steps are in HANDOFF.md.
-// Recovery codes, sign-in keys and network addresses are only stored hashed.
+// People sign in with a code sent to their email. Emails, codes, sign-in keys and network addresses are only stored hashed.
 
 const CORS = {'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, content-type', 'Access-Control-Allow-Methods':'GET, POST', 'Access-Control-Max-Age':'86400'}; // no cookies are used, so any page may ask
 const json = (o, status = 200) => Response.json(o, {status, headers:{...CORS, 'Cache-Control':'no-store'}});
@@ -10,23 +10,56 @@ const no = (status, error) => json({error}, status);
 export default {
   fetch(req, env) {
     const {pathname} = new URL(req.url);
-    if (!pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : no(404, 'Not found');
+    if (!/^\/(api|v1)\//.test(pathname)) return env.ASSETS ? env.ASSETS.fetch(req) : no(404, 'Not found');
     if (req.method === 'OPTIONS') return new Response(null, {status:204, headers:CORS});
     return env.HUB.get(env.HUB.idFromName('main')).fetch(req);
   }
 };
 
-const SONG = {test:s => typeof s === 'string' && /^[a-z0-9-]{1,120}$/.test(s)}, NAME = /^[A-Za-z0-9_.-]{3,20}$/, WHO = /^[a-z0-9]{8,40}$/, ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U, so a code can't be misread
+const SONG = {test:s => typeof s === 'string' && /^[a-z0-9-]{1,120}$/.test(s)}, WHO = /^[a-z0-9]{8,40}$/, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0 or 1, so an invite code can't be misread
 const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2,'0')).join('');
 const random = n => crypto.getRandomValues(new Uint8Array(n));
-const newCode = () => [...random(16)].map(b => ABC[b & 31]).join(''), newKey = () => [...random(32)].map(b => b.toString(16).padStart(2,'0')).join('');
-const plainCode = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/[IL]/g,'1').replace(/O/g,'0');
-const HOUR = 3600e3, KEYS = 10, SAVES = 5000;
+const invite = () => [...random(8)].map(b => ABC[b % ABC.length]).join(''), newKey = () => [...random(32)].map(b => b.toString(16).padStart(2,'0')).join('');
+const sixDigits = () => { let n; do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294e6); return String(n % 1e6).padStart(6, '0'); };
+
+// ---- Names ----
+const COLORS = ['#ff8a3d','#ffd03a','#8cc8ff','#ff9fa5','#c9e88f','#d9b8ff'], RESERVED = ['admin','999wrld','support','help','official','moderator','staff','root','api'];
+const USERNAME = /^(?=.{3,20}$)[a-z0-9]+(?:[._][a-z0-9]+)*$/; // starts and ends with a letter or number, no two dots or underscores in a row
+const unrot = t => t.replace(/[a-z]/g, c => String.fromCharCode((c.charCodeAt(0) - 84) % 26 + 97)).split(' ');
+// Blocked words, scrambled so nobody has to read them here. ANY is blocked wherever it appears, WORD only as a word by itself (so Scunthorpe and raccoon are fine).
+const ANY = unrot('nffubyr shpx avttre avttn snttbg ovgpu juber chffl cbea uvgyre pbpxfhpx cravf intvan oybjwbo phzfubg genaal ergneq jrgonpx fvrturvy juvgrcbjre zbgures qvpxurnq puvyqzbyrfg crqbcuvy cnrqbcuvy encvfg tnfgurwrjf xvyylbhefrys urvyu wvmm ohggfrk znfgheong'), WORD = new Set(unrot('phag phagf fyhg fyhgf anmv anmvf xvxr xvxrf puvax puvaxf fcvp fcvpf tbbx tbbxf pbba pbbaf cnxv cnxvf snt sntf encr encre xxx xlf phz gvgf qvyqb nany nahf nffubyr pbpx pbpxf avtf'));
+const letters = s => s.replace(/[013457@$!]/g, c => ({0:'o',1:'i',3:'e',4:'a',5:'s',7:'t','@':'a',$:'s','!':'i'})[c]);
+function blocked(name) {
+  const low = name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase(), plain = low.replace(/[^a-z0-9]/g,''), real = letters(low), all = real.replace(/[^a-z]/g,'').replace(/(.)\1\1+/g,'$1$1');
+  return RESERVED.includes(plain) || ANY.some(w => all.includes(w)) || WORD.has(all) || real.split(/[^a-z]+/).some(w => WORD.has(w))
+    || real.split(/[^a-z]+/).some(w => /^(official|admin|administrator|moderator|mod|staff|support)$/.test(w)) || /^(official|admin|moderator)|(official|admin|administrator|moderator)$/.test(all) || plain.includes('999wrld');
+}
+const plainUser = u => String(u ?? '').trim().replace(/^@/, '').toLowerCase();
+const userWrong = u => !USERNAME.test(u) ? 'Use 3 to 20 letters, numbers, dots or underscores. Start and end with a letter or number.' : blocked(u) ? 'That username isn’t allowed. Try another one.' : '';
+const plainName = n => typeof n === 'string' ? n.replace(/[\p{Cc}\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, '').trim() : ''; // no invisible characters that flip or hide text
+const nameWrong = n => [...n].length > 30 || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(n) ? 'Use 1 to 30 characters for your display name.' : blocked(n) ? 'That display name isn’t allowed. Try another one.' : '';
+const plainMail = e => { const m = typeof e === 'string' ? e.trim().toLowerCase() : ''; return m.length <= 254 && /^[^\s@<>()",:;\\[\]]{1,64}@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]+$/.test(m) ? m : ''; };
+
+// ---- Email, sent through Brevo. MAIL_KEY and MAIL_FROM are secrets in Cloudflare's settings, never in this file. ----
+async function post(env, to, code) {
+  const text = `Your 999 WRLD code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email. Nobody can get in without the code.`;
+  const r = await fetch(env.MAIL_URL || 'https://api.brevo.com/v3/smtp/email', {method:'POST', headers:{'api-key':env.MAIL_KEY, 'content-type':'application/json', accept:'application/json'}, signal:AbortSignal.timeout(10e3),
+    body:JSON.stringify({sender:{name:'999 WRLD', email:env.MAIL_FROM}, to:[{email:to}], subject:`${code} is your 999 WRLD code`, textContent:text, htmlContent:`<p>Your 999 WRLD code is</p><p style="font-size:32px;font-weight:bold;letter-spacing:4px">${code}</p><p>It works for 10 minutes. If you didn’t ask for it, ignore this email. Nobody can get in without the code.</p>`})});
+  if (!r.ok) throw Error('mail ' + r.status);
+}
+
+const HOUR = 3600e3, KEYS = 10, SAVES = 5000, TAKEN = 'That username is taken. Try another one.', BADMAIL = 'That email doesn’t look right. Check it and try again.';
 
 export class Hub {
-  constructor(ctx) {
-    this.ctx = ctx; this.sql = (q, ...v) => ctx.storage.sql.exec(q, ...v).toArray();
+  constructor(ctx, env) {
+    this.ctx = ctx; this.env = env; this.sql = (q, ...v) => ctx.storage.sql.exec(q, ...v).toArray();
     this.sql(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, low TEXT NOT NULL UNIQUE, code TEXT NOT NULL, made INTEGER NOT NULL, synced INTEGER NOT NULL)`);
+    if (!this.sql(`PRAGMA table_info(users)`).some(c => c.name === 'email')) { // low is the username and name the display name. code is no longer used
+      for (const c of [`color TEXT NOT NULL DEFAULT '${COLORS[0]}'`, `findable INTEGER NOT NULL DEFAULT 1`, `invite TEXT`, `inviter INTEGER`, `email TEXT`, `hint TEXT`]) this.sql(`ALTER TABLE users ADD COLUMN ${c}`);
+      this.sql(`UPDATE users SET code = ''`);
+    }
+    this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)`); this.sql(`CREATE UNIQUE INDEX IF NOT EXISTS users_invite ON users (invite)`);
+    this.sql(`CREATE TABLE IF NOT EXISTS codes (ticket TEXT PRIMARY KEY, code TEXT NOT NULL, kind TEXT NOT NULL, user INTEGER, email TEXT NOT NULL, hint TEXT NOT NULL, data TEXT NOT NULL, tries INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`);
     this.sql(`CREATE TABLE IF NOT EXISTS keys (key TEXT PRIMARY KEY, user INTEGER NOT NULL, made INTEGER NOT NULL) WITHOUT ROWID`);
     this.sql(`CREATE INDEX IF NOT EXISTS keys_user ON keys (user)`);
     this.sql(`CREATE TABLE IF NOT EXISTS listens (user INTEGER NOT NULL, song TEXT NOT NULL, seconds INTEGER NOT NULL, plays INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (user, song)) WITHOUT ROWID`);
@@ -36,24 +69,26 @@ export class Hub {
   }
 
   async fetch(req) {
-    const url = new URL(req.url), path = url.pathname.slice(5);
+    const url = new URL(req.url), path = url.pathname.split('/').slice(2).join('/');
     try {
       if (path === 'live') return this.join(req, url);
       if (path === 'song' && req.method === 'GET') { const id = url.searchParams.get('id') || ''; return SONG.test(id) ? json({plays:this.playsOf(id)}) : no(400, 'No such song'); }
-      if (req.method !== 'POST') return no(405, 'Wrong method');
+      const get = req.method === 'GET', ip = (await hash('ip ' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+      if (path === 'check' && get) return this.check(url.searchParams.get('u'), ip);
+      if (!get && req.method !== 'POST' || get && path !== 'me') return no(405, 'Wrong method');
       if (+req.headers.get('content-length') > 6e5) return no(413, 'Too much at once');
       const text = await req.text(); if (text.length > 6e5) return no(413, 'Too much at once');
       let b; try { b = JSON.parse(text || '{}'); } catch { return no(400, 'Bad request'); } if (!b || typeof b !== 'object') return no(400, 'Bad request');
-      const ip = (await hash('ip ' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
-      if (path === 'signup') return this.signup(b, ip); if (path === 'signin') return this.signin(b, ip);
+      if (path === 'signup') return this.signup(b, ip); if (path === 'signin') return this.signin(b, ip); if (path === 'verify') return this.verify(b);
       const sent = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), key = sent && await hash(sent), me = key && this.sql(`SELECT users.* FROM keys JOIN users ON users.id = keys.user WHERE keys.key = ?`, key)[0];
       if (sent && !me) return no(401, 'Signed out');
+      if (me && this.over('me ' + me.id, 1500, HOUR)) return no(429, 'Too much at once. Try again in an hour.');
       if (path === 'sync') return this.sync(b, me, ip);
       if (!me) return no(401, 'Sign in first');
-      if (path === 'me') return json(this.about(me));
-      if (path === 'signout') { this.sql(`DELETE FROM keys WHERE key = ?`, key); return json({ok:true}); }
-      if (path === 'code') { const code = newCode(), h = await hash(me.low + ' ' + code); this.sql(`UPDATE users SET code = ? WHERE id = ?`, h, me.id); this.sql(`DELETE FROM keys WHERE user = ? AND key <> ?`, me.id, key); return json({code}); } // a new code signs the other devices out
-      if (path === 'delete') { for (const t of ['keys','listens','saves']) this.sql(`DELETE FROM ${t} WHERE user = ?`, me.id); this.sql(`DELETE FROM users WHERE id = ?`, me.id); return json({ok:true}); }
+      if (path === 'me') return get ? json(this.about(me)) : this.change(me, b);
+      if (path === 'email') return this.newMail(b, me);
+      if (path === 'signout') { b.others === true ? this.sql(`DELETE FROM keys WHERE user = ? AND key <> ?`, me.id, key) : this.sql(`DELETE FROM keys WHERE key = ?`, key); return json({ok:true}); }
+      if (path === 'delete') { for (const t of ['keys','listens','saves','codes']) this.sql(`DELETE FROM ${t} WHERE user = ?`, me.id); this.sql(`DELETE FROM users WHERE id = ?`, me.id); return json({ok:true}); }
       return no(404, 'Not found');
     } catch (e) { console.error(e); return no(500, 'Something went wrong'); }
   }
@@ -66,19 +101,68 @@ export class Hub {
   }
 
   // ---- Accounts ----
+  taken(u, not = 0) { return this.sql(`SELECT 1 FROM users WHERE low = ? AND id <> ?`, u, not).length > 0; }
+  check(name, ip) {
+    if (this.over('check ' + ip, 120, HOUR / 6)) return no(429, 'Too many checks. Wait ten minutes.');
+    const u = plainUser(name), error = userWrong(u) || (this.taken(u) ? TAKEN : ''); return json({username:u, free:!error, ...(error && {error})});
+  }
   async signup(b, ip) {
-    const name = String(b.name || '').trim(), low = name.toLowerCase(); if (!NAME.test(name)) return no(400, 'Use 3 to 20 letters, numbers, dots, dashes or underscores.');
-    if (this.sql(`SELECT 1 FROM users WHERE low = ?`, low).length) return no(409, 'That name is taken. Try another one.');
-    if (this.over('up ' + ip, 5, HOUR)) return no(429, 'Too many new accounts from here. Try again in an hour.');
-    const code = newCode(), h = await hash(low + ' ' + code), now = Date.now();
-    if (this.sql(`SELECT 1 FROM users WHERE low = ?`, low).length) return no(409, 'That name is taken. Try another one.'); // someone took it a moment ago
-    const {id} = this.sql(`INSERT INTO users (name, low, code, made, synced) VALUES (?, ?, ?, ?, ?) RETURNING id`, name, low, h, now, now)[0];
-    return json({name, code, key:await this.newKeyFor(id)});
+    const username = plainUser(b.username), name = plainName(b.name), color = b.color ?? COLORS[0], from = String(b.invite || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), email = plainMail(b.email);
+    const wrong = userWrong(username) || nameWrong(name) || (!COLORS.includes(color) ? 'Pick one of the colors.' : '') || (!email ? BADMAIL : ''); if (wrong) return no(400, wrong);
+    if (this.taken(username)) return no(409, TAKEN); if (from && !this.sql(`SELECT 1 FROM users WHERE invite = ?`, from).length) return no(400, 'That invite code isn’t right. You can leave it empty.');
+    if (this.over('up ' + ip, 10, HOUR)) return no(429, 'Too many new accounts from here. Try again in an hour.');
+    return this.sendCode('signup', email, null, {username, name, color, from});
   }
   async signin(b, ip) {
-    if (this.over('in ' + ip, 20, HOUR / 4)) return no(429, 'Too many tries. Wait 15 minutes.');
-    const low = String(b.name || '').trim().toLowerCase(), h = await hash(low + ' ' + plainCode(b.code)), u = this.sql(`SELECT id, name FROM users WHERE low = ? AND code = ?`, low, h)[0];
-    return u ? json({name:u.name, key:await this.newKeyFor(u.id)}) : no(401, 'That name and code don’t match.');
+    const email = plainMail(b.email); if (!email) return no(400, BADMAIL);
+    if (this.over('in ' + ip, 10, HOUR)) return no(429, 'Too many tries. Try again in an hour.');
+    const user = this.sql(`SELECT id FROM users WHERE email = ?`, await hash('mail ' + email))[0]?.id ?? null;
+    return this.sendCode('signin', email, user, {}, user === null);
+  }
+  newMail(b, me) { const email = plainMail(b.email); return email ? this.sendCode('email', email, me.id, {}) : no(400, BADMAIL); }
+
+  // Emails a code. Only the browser that asked gets the ticket that goes with it, so nobody else can try codes or spoil them.
+  // With quiet, no email goes out but the answer is the same, so this can't be used to find out who has an account.
+  async sendCode(kind, email, user, data, quiet) {
+    if (!this.env.MAIL_KEY || !this.env.MAIL_FROM) return no(503, 'Signing in isn’t switched on yet. Check back soon.');
+    const ticket = newKey(), code = sixDigits(), th = await hash(ticket), ch = await hash(ticket + ' ' + code), eh = await hash('mail ' + email), now = Date.now();
+    if (this.over('mail ' + eh, 5, HOUR)) return no(429, 'That email was sent too many codes. Try again in an hour.');
+    if (!quiet && this.over('mail', 290, 24 * HOUR)) return no(503, 'Too many people are signing in today. Try again tomorrow.'); // the free plan sends 300 a day
+    this.sql(`DELETE FROM codes WHERE until < ?`, now);
+    this.sql(`INSERT INTO codes VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`, th, ch, kind, user, eh, email[0] + '•••' + email.slice(email.indexOf('@')), JSON.stringify(data), now + 10 * 60e3);
+    if (!quiet) try { await post(this.env, email, code); } catch (e) { console.error(String(e)); this.sql(`DELETE FROM codes WHERE ticket = ?`, th); return no(502, 'The email couldn’t be sent. Try again in a minute.'); }
+    return json({ticket});
+  }
+  async verify(b) {
+    const ticket = String(b.ticket || ''), th = await hash(ticket), ch = await hash(ticket + ' ' + String(b.code || '').replace(/\D/g, ''));
+    const c = this.sql(`SELECT * FROM codes WHERE ticket = ? AND until > ?`, th, Date.now())[0];
+    if (!c || c.tries >= 5) return no(410, 'That code has run out. Ask for a new one.');
+    if (c.code !== ch || c.kind === 'signin' && c.user === null) { this.sql(`UPDATE codes SET tries = tries + 1 WHERE ticket = ?`, th); return no(401, 'That code isn’t right. Check the email and try again.'); }
+    this.sql(`DELETE FROM codes WHERE ticket = ?`, th); const own = this.sql(`SELECT id FROM users WHERE email = ?`, c.email)[0]?.id;
+    if (c.kind === 'email') {
+      if (own && own !== c.user) return no(409, 'That email already has its own account.');
+      this.sql(`UPDATE users SET email = ?, hint = ? WHERE id = ?`, c.email, c.hint, c.user); return json({email:c.hint});
+    }
+    let id = own; // signing up with an email that has an account opens that account
+    if (!id) {
+      if (c.kind === 'signin') return no(410, 'That code has run out. Ask for a new one.');
+      const d = JSON.parse(c.data), now = Date.now(); if (this.taken(d.username)) return no(409, 'Someone just took that username. Go back and pick another one.');
+      const from = d.from ? this.sql(`SELECT id FROM users WHERE invite = ?`, d.from)[0]?.id ?? null : null;
+      id = this.sql(`INSERT INTO users (name, low, code, made, synced, color, invite, inviter, email, hint) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?) RETURNING id`, d.name, d.username, now, now, d.color, this.newInvite(), from, c.email, c.hint)[0].id;
+    }
+    const u = this.sql(`SELECT * FROM users WHERE id = ?`, id)[0]; return json({...this.profile(u), key:await this.newKeyFor(id), had:!!own && c.kind === 'signup'});
+  }
+  newInvite() { let i; do i = invite(); while (this.sql(`SELECT 1 FROM users WHERE invite = ?`, i).length); return i; }
+  profile(u) { return {username:u.low, name:u.name, color:u.color, findable:!!u.findable, invite:u.invite, email:u.hint, made:u.made}; }
+  change(me, b) { // only what was sent changes
+    const u = {low:me.low, name:me.name, color:me.color, findable:me.findable, invite:me.invite}; let wrong = '';
+    if (b.username != null && plainUser(b.username) !== me.low) { u.low = plainUser(b.username); wrong ||= userWrong(u.low); }
+    if (b.name != null && plainName(b.name) !== me.name) { u.name = plainName(b.name); wrong ||= nameWrong(u.name); }
+    if (b.color != null) { u.color = b.color; if (!COLORS.includes(u.color)) wrong ||= 'Pick one of the colors.'; }
+    if (b.findable != null) u.findable = b.findable ? 1 : 0; if (b.newInvite === true) u.invite = this.newInvite();
+    if (wrong) return no(400, wrong); if (this.taken(u.low, me.id)) return no(409, TAKEN);
+    this.sql(`UPDATE users SET low = ?, name = ?, color = ?, findable = ?, invite = ? WHERE id = ?`, u.low, u.name, u.color, u.findable, u.invite, me.id);
+    return json(this.profile(this.sql(`SELECT * FROM users WHERE id = ?`, me.id)[0]));
   }
   async newKeyFor(id) { // each device has its own key; the oldest go once there are more than ten
     const key = newKey(), h = await hash(key); this.sql(`INSERT INTO keys VALUES (?, ?, ?)`, h, id, Date.now());
@@ -86,7 +170,7 @@ export class Hub {
   }
   about(me) {
     const t = this.sql(`SELECT COALESCE(SUM(seconds),0) AS seconds, COALESCE(SUM(plays),0) AS plays, COUNT(*) AS songs FROM listens WHERE user = ?`, me.id)[0];
-    return {name:me.name, made:me.made, ...t, top:this.sql(`SELECT song, seconds, plays FROM listens WHERE user = ? ORDER BY seconds DESC LIMIT 50`, me.id), saved:this.sql(`SELECT song FROM saves WHERE user = ? ORDER BY at DESC`, me.id).map(r => r.song)};
+    return {...this.profile(me), ...t, top:this.sql(`SELECT song, seconds, plays FROM listens WHERE user = ? ORDER BY seconds DESC LIMIT 50`, me.id), saved:this.sql(`SELECT song FROM saves WHERE user = ? ORDER BY at DESC`, me.id).map(r => r.song)};
   }
 
   // ---- Listening: [{s: song, t: seconds, p: plays}] and hearts: [{s: song, on}] ----

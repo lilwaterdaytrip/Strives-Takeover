@@ -5,13 +5,13 @@
   const SERVER = 'https://999-wrld.999wrld.workers.dev';
   const API = (window.API ?? (SERVER || (/\.workers\.dev$/.test(location.hostname) ? location.origin : ''))).replace(/\/$/, ''); if (!API) return;
   const {store, esc, time} = W, $$ = q => document.querySelectorAll(q), many = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-  let me = store.get('me', null); // {name, key} while signed in
+  let me = store.get('me', null); // {username, name, color, key} while signed in
   const who = store.get('who', '') || [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2,'0')).join(''); store.set('who', who); // a random number for this device, so two tabs count as one person
 
   async function ask(path, body, more) {
-    let r; try { r = await fetch(`${API}/api/${path}`, {referrerPolicy:'no-referrer', credentials:'omit', ...(body && {method:'POST', body:JSON.stringify(body), headers:me ? {Authorization:'Bearer ' + me.key} : {}}), ...more}); } catch { throw Error('Can’t reach the server. Check your internet and try again.'); }
+    let r; try { r = await fetch(`${API}/${/^(sync|song)/.test(path) ? 'api' : 'v1'}/${path}`, {referrerPolicy:'no-referrer', credentials:'omit', ...(body && {method:'POST', body:JSON.stringify(body), }), ...(me && (body || path === 'me') && {headers:{Authorization:'Bearer ' + me.key}}), ...more}); } catch { throw Error('Can’t reach the server. Check your internet and try again.'); }
     const o = await r.json().catch(() => ({})); if (r.ok) return o;
-    if (r.status === 401 && me && body && path !== 'signin') { signedOut(); }
+    if (r.status === 401 && me && path !== 'verify') { signedOut(); }
     throw Object.assign(Error(o.error || 'Something went wrong. Try again.'), {status:r.status});
   }
 
@@ -67,38 +67,63 @@
 
   // ---- Hearts follow the account ----
   addEventListener('kept', ({detail:{id, on}}) => { if (!me) return; owed.saves[id] = on; put(); send(); });
-  async function refresh() { if (!me) return null; while (sending) await new Promise(r => setTimeout(r, 50)); await send(); const o = await ask('me', {}); if (!some(owed.saves)) W.setSaved(o.saved); return o; }
-  async function signedIn(o) { me = {name:o.name, key:o.key}; store.set('me', me); label(); for (const id of W.saved().slice().reverse()) owed.saves[id] = true; put(); } // what was saved on this device joins the account
+  async function refresh() { if (!me) return null; while (sending) await new Promise(r => setTimeout(r, 50)); await send(); const o = await ask('me'); keep(o); if (!some(owed.saves)) W.setSaved(o.saved); return o; }
+  const keep = o => { me = {username:o.username, name:o.name, color:o.color, key:o.key || me.key}; store.set('me', me); };
+  function signedIn(o) { keep(o); label(); for (const id of W.saved().slice().reverse()) owed.saves[id] = true; put(); } // what was saved on this device joins the account
   function signedOut() { me = null; store.set('me', null); owed = {listens:{}, saves:{}}; put(); label(); if (W.now === 'account') W.route(); }
   const label = () => { const a = document.querySelector('nav a[href="#account"]'); if (a) a.textContent = me ? 'Account' : 'Sign in'; };
 
   // ---- The account page ----
-  const long = s => s < 60 ? 'Under a minute' : s < 3600 ? many(Math.floor(s/60), 'minute') : `${many(Math.floor(s/3600), 'hour')}${Math.floor(s%3600/60) ? ` ${Math.floor(s%3600/60)} min` : ''}`, dash = c => c.match(/.{4}/g).join('-');
-  function codePage(root, code, name) {
-    root.innerHTML = `<div class="stack acct"><div class="top"><h1>Save your code</h1><p>This code is how you sign in as ${esc(name)}. It works like a password, and it’s only shown once. Without it, nobody can get the account back.</p></div><p class="code" id="a-code">${dash(code)}</p><div class="acts"><button class="btn" type="button" id="a-copy">Copy code</button><button class="btn alt" type="button" id="a-done">I saved it</button></div><p id="a-msg" role="status"></p></div>`;
-    root.querySelector('#a-copy').onclick = async () => { const m = root.querySelector('#a-msg'); try { await navigator.clipboard.writeText(dash(code)); m.textContent = 'Copied. Paste it somewhere safe.'; } catch { getSelection().selectAllChildren(root.querySelector('#a-code')); m.textContent = 'Press copy on your keyboard, or write it down.'; } };
-    root.querySelector('#a-done').onclick = () => W.route();
+  const long = s => s < 60 ? 'Under a minute' : s < 3600 ? many(Math.floor(s/60), 'minute') : `${many(Math.floor(s/3600), 'hour')}${Math.floor(s%3600/60) ? ` ${Math.floor(s%3600/60)} min` : ''}`;
+  const COLORS = {'#ff8a3d':'Orange', '#ffd03a':'Yellow', '#8cc8ff':'Blue', '#ff9fa5':'Pink', '#c9e88f':'Green', '#d9b8ff':'Purple'};
+  const face = o => `<span class="face" style="background:${COLORS[o.color] ? o.color : '#ff8a3d'}" aria-hidden="true">${esc([...(o.name || '?')][0].toUpperCase())}</span>`;
+  const fields = (o, p) => `<label for="${p}-user">Username</label><input class="field" id="${p}-user" name="username" value="${esc(o.username || '')}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="21" aria-describedby="${p}-free"><p class="sub" id="${p}-free" role="status">3 to 20 letters, numbers, dots or underscores.</p>
+    <label for="${p}-name">Display name</label><input class="field" id="${p}-name" name="name" value="${esc(o.name || '')}" autocomplete="nickname" required maxlength="60"><fieldset class="tints"><legend>Color</legend>${Object.entries(COLORS).map(([c, n], i) => `<label style="--c:${c}"><input type="radio" name="color" value="${c}" aria-label="${n}"${(o.color ? o.color === c : !i) ? ' checked' : ''}></label>`).join('')}</fieldset>`;
+  function free(root, p, own) { // says if a username is free once you leave the box
+    const i = root.querySelector(`#${p}-user`), m = root.querySelector(`#${p}-free`);
+    i.onchange = async () => { const u = i.value.trim(); if (!u || u.replace(/^@/, '').toLowerCase() === own) { m.textContent = ''; return; } try { const o = await ask('check?u=' + encodeURIComponent(u)); if (i.value.trim() === u) m.textContent = o.free ? `@${o.username} is free.` : o.error; } catch (e) { m.textContent = e.message; } };
   }
-  function form(root, id, path, done) {
-    const f = root.querySelector(id), b = f.querySelector('button'), m = f.querySelector('[role=status]');
-    f.onsubmit = async ev => { ev.preventDefault(); if (b.disabled) return; b.disabled = true; m.textContent = ''; try { const o = await ask(path, Object.fromEntries(new FormData(f))); await signedIn(o); if (W.now === 'account') done(o); } catch (e) { m.textContent = e.message; } b.disabled = false; };
+  function form(f, go) { // one press at a time, and what went wrong under the button
+    const b = f.querySelector('[type=submit]'), m = f.querySelector('.says');
+    f.onsubmit = async ev => { ev.preventDefault(); if (b.disabled) return; b.disabled = true; m.textContent = ''; try { await go(Object.fromEntries(new FormData(f)), m); } catch (e) { m.textContent = e.message; } b.disabled = false; };
   }
+  // Asks for the code that was just emailed. Sending again repeats the same request.
+  function codePage(root, path, body, ticket, done) {
+    root.innerHTML = `<div class="stack acct"><div class="top"><h1>Check your email</h1><p>${path === 'signin' ? `If ${esc(body.email)} has an account, a 6-digit code is on its way there.` : `We sent a 6-digit code to ${esc(body.email)}.`} It works for 10 minutes. If you don’t see it, look in your spam folder.</p></div>
+      <form id="a-code"><label for="c-code">Code</label><input class="field six" id="c-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required><div class="acts"><button class="btn" type="submit">Continue</button><button class="btn alt" type="button" id="a-again">Send a new code</button><button class="btn alt" type="button" id="a-back">Go back</button></div><p class="says" role="status"></p></form></div>`;
+    const $ = q => root.querySelector(q), m = $('.says'), again = $('#a-again'); $('#c-code').focus();
+    form($('#a-code'), async v => { const o = await ask('verify', {ticket, code:v.code}); if (o.key) signedIn(o); if (W.now === 'account') done(o); });
+    again.onclick = async () => { again.disabled = true; m.textContent = ''; try { ticket = (await ask(path, body)).ticket; m.textContent = 'Sent. Use the newest code.'; } catch (e) { m.textContent = e.message; } again.disabled = false; };
+    $('#a-back').onclick = () => { draft = path === 'signup' ? body : null; W.route(); };
+  }
+  let draft = null, hello = ''; // what was typed, so going back doesn't lose it
   W.page('account', {title:() => me ? 'Account' : 'Sign in', render(root) {
     if (!me) {
+      const d = draft || {}; draft = null;
       root.innerHTML = `<div class="stack acct"><div class="top"><h1>Keep what you listen to</h1><p>With an account, your saved songs and listening time follow you to any device. You don’t need one to play music.</p></div><div class="two">
-        <form id="a-up"><h2>Make an account</h2><label for="u-name">Pick a name</label><input class="field" id="u-name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20"><p class="sub">You’ll get a code to sign in with. No email needed.</p><button class="btn" type="submit">Make my account</button><p role="status"></p></form>
-        <form id="a-in"><h2>Sign in</h2><label for="i-name">Name</label><input class="field" id="i-name" name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="i-code">Code</label><input class="field" id="i-code" name="code" type="password" autocomplete="current-password" required><button class="btn" type="submit">Sign in</button><p role="status"></p></form></div></div>`;
-      form(root, '#a-up', 'signup', o => codePage(root, o.code, o.name)); form(root, '#a-in', 'signin', () => W.route()); return;
+        <form id="a-in"><h2>Sign in</h2><label for="i-mail">Email</label><input class="field" id="i-mail" name="email" type="email" autocomplete="email" required maxlength="254"><p class="sub">We’ll email you a code. There’s no password.</p><button class="btn" type="submit">Email me a code</button><p class="says" role="status"></p></form>
+        <form id="a-up"><h2>Make an account</h2><label for="u-mail">Email</label><input class="field" id="u-mail" name="email" type="email" value="${esc(d.email || '')}" autocomplete="email" required maxlength="254"><p class="sub">Only used to send your sign-in codes. Nobody else sees it.</p>${fields(d, 'u')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div></div>`;
+      const go = (id, path) => form(root.querySelector(id), async v => { const o = await ask(path, v); if (W.now === 'account') codePage(root, path, v, o.ticket, r => { hello = r.had ? 'You already had an account with this email, so you’re signed in to that one.' : ''; W.route(); }); });
+      go('#a-in', 'signin'); go('#a-up', 'signup'); free(root, 'u'); return;
     }
-    root.innerHTML = `<div class="stack acct"><div class="top"><h1>${esc(me.name)}</h1><p id="a-sum" role="status">Getting your listening time</p></div><div id="a-top"></div>
-      <section><h2>Your account</h2><div class="acts"><button class="btn alt" type="button" id="a-out">Sign out</button><button class="btn alt" type="button" id="a-new">Get a new code</button><button class="btn alt" type="button" id="a-del">Delete account</button></div><p id="a-msg" role="status"></p></section></div>`;
-    const $ = id => root.querySelector(id), msg = $('#a-msg'), mine = me; let alive = true; note();
-    refresh().then(o => { if (!alive || !o) return; const l = o.top.map(t => [W.byId.get(t.song), t]).filter(x => x[0]);
-      $('#a-sum').textContent = o.seconds || o.plays ? `${long(o.seconds)} of listening, ${many(o.plays, 'play')}, ${many(o.songs, 'song')}.` : 'Nothing yet. Play a song and your listening time shows up here.';
+    root.innerHTML = `<div class="stack acct"><div class="top"><div class="who">${face(me)}<div><h1>${esc(me.name)}</h1><p>@${esc(me.username || me.name.toLowerCase())}</p></div></div><p id="a-sum" role="status">Getting your listening time</p></div><div id="a-top"></div>
+      <div class="two"><form id="a-edit"><h2>Your profile</h2>${fields({...me, username:me.username || me.name.toLowerCase()}, 'e')}<button class="btn" type="submit">Save changes</button><p class="says" role="status"></p></form>
+      <div><form id="a-mail"><h2>Your email</h2><p id="a-has"></p><label for="m-mail">New email</label><input class="field" id="m-mail" name="email" type="email" autocomplete="email" required maxlength="254"><button class="btn alt" type="submit">Email me a code</button><p class="says" role="status"></p></form>
+      <section><h2>This account</h2><div class="acts"><button class="btn alt" type="button" id="a-out">Sign out</button><button class="btn alt" type="button" id="a-others">Sign out my other devices</button><button class="btn alt" type="button" id="a-del">Delete account</button></div><p id="a-msg" role="status">${hello}</p></section></div></div></div>`; hello = '';
+    const $ = id => root.querySelector(id), msg = $('#a-msg'), mine = me.key; let alive = true, was = {}; note();
+    const show = all => { // also when another device changed the profile, without undoing what is being typed
+      $('.who').innerHTML = `${face(me)}<div><h1>${esc(me.name)}</h1><p>@${esc(me.username)}</p></div>`; free(root, 'e', me.username);
+      for (const k of ['user','name']) { const i = $('#e-' + k), v = k === 'user' ? me.username : me.name; if (all || i.value === (was[k] ?? i.defaultValue)) i.value = was[k] = v; }
+      const c = $(`.tints [value="${me.color}"]`); if (c && (all || $('.tints :checked')?.defaultChecked)) c.checked = true; if (all) $('#e-free').textContent = '';
+    };
+    refresh().then(o => { if (!alive || !o) return; show(); const l = o.top.map(t => [W.byId.get(t.song), t]).filter(x => x[0]);
+      $('#a-sum').textContent = o.seconds || o.plays ? `${long(o.seconds)} of listening, ${many(o.plays, 'play')}, ${many(o.songs, 'song')}.` : 'Nothing yet. Play a song and your listening time shows up here.'; $('#a-has').textContent = o.email ? `Codes go to ${o.email}.` : 'Add an email, or you won’t be able to sign in again.';
       if (l.length) $('#a-top').innerHTML = `<section><h2>Your most played</h2><div class="list">${l.map(([s, t]) => W.row(s, t.seconds < 60 ? many(t.plays, 'play') : long(t.seconds))).join('')}</div></section>`; }, e => { if (alive && $('#a-sum')) $('#a-sum').textContent = e.message; });
+    form($('#a-edit'), async (v, m) => { keep(await ask('me', v)); if (!alive) return; show(true); m.textContent = 'Saved.'; });
+    form($('#a-mail'), async v => { const o = await ask('email', v); if (alive) codePage(root, 'email', v, o.ticket, () => { hello = 'Your email is changed.'; W.route(); }); });
     const sure = (b, text, go) => { let armed = false; const was = b.textContent; b.onclick = async () => { if (!armed) { armed = true; b.textContent = text; return; } armed = false; b.textContent = was; b.disabled = true; try { await go(); } catch (e) { msg.textContent = e.message; } b.disabled = false; }; }; // asks once more first
-    $('#a-out').onclick = async ev => { ev.target.disabled = true; note(); try { await send(); if (!some(owed.saves)) W.setSaved([]); await ask('signout', {}); } catch {} if (me === mine) signedOut(); }; // the hearts are in the account, so the next person here starts clean
-    sure($('#a-new'), 'Yes, and sign out my other devices', async () => { const o = await ask('code', {}); if (alive) codePage(root, o.code, mine.name); });
+    $('#a-out').onclick = async ev => { ev.target.disabled = true; note(); try { await send(); if (!some(owed.saves)) W.setSaved([]); await ask('signout', {}); } catch {} if (me?.key === mine) signedOut(); }; // the hearts are in the account, so the next person here starts clean
+    $('#a-others').onclick = async ev => { ev.target.disabled = true; try { await ask('signout', {others:true}); msg.textContent = 'Every other device is signed out.'; } catch (e) { msg.textContent = e.message; } ev.target.disabled = false; };
     sure($('#a-del'), 'Yes, delete it for good', async () => { await ask('delete', {}); signedOut(); });
     return () => { alive = false; };
   }});
