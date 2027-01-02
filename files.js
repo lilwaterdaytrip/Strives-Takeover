@@ -640,7 +640,7 @@
   W.songLoading = () => loads.size > 0;
   W.player = {
     play(tracks, index = 0) { const t = tracks[index]; if (!t) return; queue = tracks; queueOf = null; bag = null; if (same(t, cur) && url) { cur = t; paintBar(); if (audio.paused) start(); } else play(t); },
-    current: () => cur, onchange:heard,
+    current: () => cur, onchange:heard, audio,
   };
   (window.requestIdleCallback || (f => setTimeout(f, 300)))(boot); // so song pages know about his files without opening this page
 })();

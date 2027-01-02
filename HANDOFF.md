@@ -41,6 +41,21 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 8. Done: with the comp connected, every list and game uses only songs in the comp. Official songs not found in it are listed on the Connect page; check that list with him for file names that failed to match.
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
 
+## Accounts and live counts
+Built and tested on a computer, not yet running on Cloudflare. Until it is, the site hides all of it.
+- `server/worker.js`: the server. One Cloudflare Worker with one Durable Object that holds accounts, hearts, listening time, play counts and live connections. It is separate from the owner's other apps on purpose: never connect it to them or change them
+- `live.js`: the browser side. No timers: listening is counted from the player's own events, and the server sends a number only when it changes. What can't be sent waits on the device
+- Sign in is a name and a 16-character code, with no email. Each device has its own key, up to ten. Keys, codes and network addresses are only stored hashed
+- A play counts after 30 seconds, or half of a song shorter than a minute. Songs and original files count. Extended files, sessions and instrumentals never do
+- Play counts can be faked by someone determined, since guests count too. One network can add at most 240 an hour
+- Tests: `tests/server.py` (the server), `tests/live.py` (two people in a browser). Both need Deno and use `tests/server.js` in place of Cloudflare
+
+To put it online (the owner does this, signed in to Cloudflare):
+1. Workers & Pages, Create application, connect GitHub and pick this repo
+2. Name it `999-wrld`, the same as in `wrangler.jsonc`, and choose the branch `wrld-draft`. Leave the build command empty
+3. Save and Deploy. The address it gives ends in `.workers.dev`; the site works there right away
+4. Put that address in `SERVER` at the top of `live.js`, so a copy opened from a computer uses it too
+
 ## Future ideas
 - Play an entire studio session, with its takes in the order Juice recorded them. Not started. The sessions are zips of Pro Tools and other project files, some over 1 GB, so first check whether the audio files inside carry usable recording times or take numbers, and whether they can be read without downloading the whole zip
 
