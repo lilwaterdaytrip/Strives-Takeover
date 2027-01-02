@@ -18,10 +18,6 @@ with sync_playwright() as p:
     pg=b.new_page(viewport={'width':1280,'height':860});pg.goto(U);pg.wait_for_timeout(400)
     c=pg.context.new_cdp_session(pg);c.send('Emulation.setCPUThrottlingRate',{'rate':4})
     pg.evaluate("window.T=[];let l=performance.now();(function f(n){T.push(n-l);l=n;requestAnimationFrame(f)})(l);window.LT=[];new PerformanceObserver(x=>LT.push(...x.getEntries().map(e=>e.duration))).observe({entryTypes:['longtask']})")
-    x=pg.locator('#wave').bounding_box();pg.mouse.move(x['x']+5,x['y']+50);pg.mouse.down()
-    for i in range(240):pg.mouse.move(x['x']+5+i*(x['width']-10)/240,x['y']+50)
-    pg.mouse.up()
-    print('scrub @4x cpu slow',pg.evaluate("(()=>{const t=T.slice(2).sort((a,b)=>a-b);return {frames:t.length,median:t[t.length>>1],p95:t[Math.floor(t.length*.95)],max:t[t.length-1],long:LT}})()"))
     for r in('eras','people','era-posthumous','home'):
         print(r,'render ms @4x',pg.evaluate("r=>{const t=performance.now();location.hash=r;W.route();document.body.offsetHeight;return Math.round(performance.now()-t)}",r))
     b.close()

@@ -21,6 +21,9 @@ C='1. Compilation/';Un=C+'2. Unreleased Discography/'
 ER=['8. Goodbye & Good Riddance (Sessions)','9. WRLD ON DRUGS (Sessions)','10. Death Race For Love (Sessions)','11. Outsiders (Sessions)','12. Posthumous','3. affliction (Sessions)']
 f(C+'1. Released Discography/7. Goodbye & Good Riddance','03 Lucid Dreams.mp3');f(C+'1. Released Discography/24. Singles & Features','734.mp3')
 f(Un+ER[0],'Lucid Dreams (v2).mp3');f(Un+ER[0],"Lean Wit' Me (v1).mp3");f(Un+ER[2],'Floating (v1.1).mp3');f(Un+ER[2],'Floating (v1.2).mp3')
+f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Lucid Dreams (Extended Outro).mp3');f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Only An Edit (Extended Outro).mp3');f(Un+ER[2],'Floating [Extended].mp3');f(C+'1. Released Discography/17. Fighting Demons (Extended Edition)','Cigarettes.mp3')
+f(Un+ER[2],"Servin' (v1.2).mp3");f(Un+ER[2],"Servin' (v1.3).mp3");f(Un+ER[0],'Night Shift (v1).mp3')
+for v in('(feat. Juice WRLD) [v1.3]','(feat. Juice WRLD) [v1.4]','(feat. Juice WRLD) [v1.5]','(feat. Juice WRLD) [v1.6]','(feat. Juice WRLD) [v1.7]','(v1)','(v1.1)','(v1.2)'):f(Un+ER[2],f'MoshPit {v}.mp3')
 f('2. Original Files/9. Death Race For Love (Sessions)','Juice Wrld - floating v1.2 (chalice).wav',46_000_000);f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - lean with it v1.0.mp3');f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - dont talk v1.0.mp3')
 f('3. Studio Sessions/9. Death Race For Love (Sessions)','Floating (ProTools).zip',1_400_000_000);f('4. Instrumentals/3. Official Beat Stems/Lucid Dreams + Floating (Melody Stems)','kick.wav')
 if os.environ.get('WRLD_FACTS'): # one file for each real path in facts.js
@@ -40,15 +43,16 @@ def gate(r):
 def egest(r):
     i=int(r.request.url.rsplit('/',1)[1]);iv=b'012345678901';r.fulfill(body=iv+AESGCM(FK.encode()).encrypt(iv,P[i],None),headers=H)
 LINK=f'https://app.filen.io/#/f/{L}%23{KEY}'
+def nolink(cx): # the site starts without a folder; join() hands it the fake one, and reloads keep it
+    cx.link='';cx.route('**/link.js',lambda r:r.fulfill(body='window.FILEN='+json.dumps(cx.link),content_type='text/javascript'))
+def join(pg):pg.context.link=LINK;pg.evaluate("l=>{window.FILEN=l;W.comp.start();location.hash='songs'}",LINK)
 if __name__=='__main__':
   with sync_playwright() as p:
     br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
     for w,h in((1280,860),(390,844)):
-        cx=br.new_context(viewport={'width':w,'height':h});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page()
+        cx=br.new_context(viewport={'width':w,'height':h});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);nolink(cx);pg=cx.new_page()
         pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e))
-        pg.goto(U+'#connect');pg.fill('#c-link','https://x.com/a');pg.click('text=Connect >> nth=-1');pg.wait_for_timeout(100);print(pg.inner_text('#c-msg'))
-        pg.screenshot(path=OUT+f'q-connect-{w}.png')
-        pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected',timeout=20000);pg.wait_for_timeout(300)
+        pg.goto(U+'#people');join(pg);pg.wait_for_function('W.comp.connected',timeout=20000);pg.wait_for_timeout(300)
         print(w,pg.evaluate("[location.hash,W.all.length,W.line.length,W.comp.files.length]"))
         print({n:pg.evaluate("n=>{const s=W.all.find(s=>s.short==n);return s&&[s.status,s.era,s.files.map(f=>f.kind+':'+f.name+'|'+(f.ver||''))]}",n) for n in('Lucid Dreams',"Lean Wit' Me",'Floating','734','Sample Song 5')})
         for r in('home','songs','song-floating','era-death-race','people','files'):
@@ -59,6 +63,6 @@ if __name__=='__main__':
         pg.evaluate("location.hash='home'");pg.evaluate("window.LT=[];new PerformanceObserver(x=>LT.push(...x.getEntries().map(e=>Math.round(e.duration)))).observe({type:'longtask',buffered:true})")
         pg.reload();pg.wait_for_function('W.comp.connected');print('reopen ms@4x',round(pg.evaluate('performance.now()')))
     br.close()
-  R=('home','songs','song-floating','connect');c=Image.new('RGB',(2570+4*400,1730))
+  R=('home','songs','song-floating','people');c=Image.new('RGB',(2570+4*400,1730))
   for i,r in enumerate(R):c.paste(Image.open(OUT+f'q-{r}-1280.png'),((i%2)*1285,(i//2)*865));c.paste(Image.open(OUT+f'q-{r}-390.png'),(2575+i*400,0))
   c.resize((c.width//2,c.height//2)).save(OUT+'Q.png')

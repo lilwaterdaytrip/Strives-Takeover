@@ -7,7 +7,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - It can not lag at all. No frameworks, blur, shadows, background timers or polling. Long lists only draw the rows on screen. Measure before shipping.
 - The song list comes from his own comp on Filen, not from juicewrld.io.
 - Released and unreleased songs are both in. No spreadsheet page.
-- It is private, for him only. Never write his Filen link into code, commits, issues or this file. He pastes it into the app.
+- It is private, for him only. He asked on January 1, 2027 for his Filen link to be built in, so it lives in `link.js` and nowhere else. Everyone connects by themselves; there is no connect page. Anyone who can read that file can open the whole folder.
 - juicewrld.io and juicewrldapi.com are inspiration. Ours should be better.
 - Push to GitHub whenever there is a rough draft.
 - Dark only. No stars, no Chicago flag blue and red: the owner hated them. Colour comes from the covers and the lit windows.
@@ -18,13 +18,15 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Look: the Chicago flag design from the `own-look` branch (999 Log), merged January 1, 2027. Dark by default, light mode button, pale blue stripes, red stars, hard edges. Era pages and the Eras list keep each era's colours
 - Feel (`feel.js`, `feel.css`, from the owner's "App feel kit"): buttons squash, ring and hop, pages grow out of what was tapped and fold back to the same scroll position, tabs slide, swipe right goes back on a phone, hearts fly to Saved with Undo, a full-screen win for the daily song. Keep the kit's timings. Left out on purpose: blur, glowing shadows and the spotlight tour. Pages use the browser's view transitions, not copies of the page
 - Era pages lay out in blocks of 24 (`blocks` in `pages.js`), so the biggest era opens in about 14 ms
-- Home: random song, every song as a building in a night skyline, in recorded order, newest leaks, longest in the vault. On this day was taken off Home at the owner's request
+- Home: random song, every song as a building in a night skyline, in recorded order, news, newest leaks, longest in the vault. On this day was taken off Home at the owner's request
 - Leaks (newest first), Albums with singles, Saved (hearts)
-- Songs (search, filter, sort), eras, people, song pages, search on Ctrl K
+- News on Home and `#news`: posts live in `news.js`, one `## date headline` block each. The site also reads the copy on GitHub once per visit, from `main` (change `NEWSAT` in `pages.js` if the branch changes). If the repo goes private that read fails and only the copy shipped with the site shows
+- Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
+- Also, eras, people, song pages, search on Ctrl K
 - Games: daily song, practice, higher or lower, put in order, blind ranking
 - Filen: reads the shared folder, unlocks names and audio in the browser, saves the list on the device, rechecks after 6 hours
 - Grouping tested on the real comp: 8,020 files into about 1,200 songs, 538 of 576 sessions and 1,696 of 2,398 original files matched
-- Player bar and My files (comp or a local folder): play, switching tracks and playing across pages tested with fake data
+- Player bar (the My files tab was removed at the owner's request; its page is still at `#files` because the player tests use it): play, switching tracks and playing across pages tested with fake data
 - Official covers link to Apple's picture server from a fixed list in `art.js`; the comp's own covers win over them, and art drawn in code is the fallback, bundled fonts (Big Shoulders, Atkinson), phone layout
 
 ## Not finished
@@ -33,9 +35,9 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 3. A copy is on his Windows PC in `Downloads/Strives-Takeover`. Opening `index.html` from disk is tested in Chrome: it connects, plays and remembers the comp. Chrome logs two harmless font preload errors that way. The Mac is not set up.
 4. Done: mp3s start from a small first read and are fed in while the rest downloads (`streamMp3` in `files.js`). Wavs start on their first 4 MB, then the whole file takes over, which can be a tiny gap. m4a and flac still download fully first. Songs and era pages list every file on its own row, by era, A to Z; Home, search and games still use one entry per song.
 5. Done: dates, lengths, producers, tempo, studios and engineers come from `facts.js`, matched by comp file name. It is made by `tests/facts.py` from the juicewrldapi.com public API (run it again for new songs). Songs it lacks get their length from the mp3's own header. The owner first offered Darthh's Juice WRLD Discography Tracker on Google Sheets, but its owner has copying and downloading turned off. If he gets a copy of it, compare the two.
-6. About 700 original files and 38 sessions don't match a song yet. They still show in My files.
+6. About 700 original files and 38 sessions don't match a song yet. They still show under Original files and Studio sessions on Songs.
 7. Shared sessions named "A + B" are attached to both songs; check a few by eye.
-8. Done: with the comp connected, every list and game uses only songs in the comp. Official songs not found in it are listed on the Connect page; check that list with him for file names that failed to match.
+8. Done: with the comp connected, every list and game uses only songs in the comp. To list official songs not found in it, run `W.known.filter(s => !s.files?.length).map(s => s.title)` in the browser console.
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
 
 ## Waiting on the owner

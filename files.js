@@ -500,7 +500,6 @@
     root.innerHTML = `<div class="flag"><h1>My files</h1></div><div class="f-head">
       <div class="f-src" role="group" aria-label="Where the music comes from" hidden><button type="button" class="btn alt" data-src="comp">My comp</button><button type="button" class="btn alt" data-src="mine">This computer</button></div>
       <p class="f-about"></p>
-      <a class="btn alt f-connect" href="#connect" hidden>Connect my comp</a>
       <div class="acts f-acts"><button type="button" class="btn f-open"></button><button type="button" class="btn alt f-pick">Choose another folder</button><button type="button" class="btn alt f-forget">Forget this folder</button></div>
       <p class="f-hint"></p><p class="f-status" role="status"></p></div>
       <input type="file" class="f-input" multiple hidden aria-label="Music folder">
@@ -543,7 +542,7 @@
 
     function status() {
       const comp = L === C, on = !!W.comp?.connected;
-      $('.f-src').hidden = !on; $('.f-connect').hidden = on || !W.comp || hoping;
+      $('.f-src').hidden = !on;
       for (const b of root.querySelectorAll('[data-src]')) b.setAttribute('aria-pressed', (b.dataset.src === 'comp') === comp);
       $('.f-about').textContent = comp ? 'Plays from your own cloud folder. Songs are unlocked in this browser, and nothing in the folder is changed.' : 'Play the music already on this device. Files are only read, never changed, and nothing is uploaded or sent anywhere.';
       $('.f-acts').hidden = comp; search.placeholder = comp ? 'Search your comp' : 'Search your files';

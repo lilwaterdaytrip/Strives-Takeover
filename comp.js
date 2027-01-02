@@ -1,14 +1,13 @@
-// The song list and the audio come from the owner's own Filen folder.
-// His link is typed in once and kept on his device only. It must never be written into this code.
+// The song list and the audio come from the owner's own Filen folder. The link is in link.js.
 (() => {
   W.onfull ??= new Set(); W.full = {note:() => C.msg}; W.onlens = new Set();
   const GATE = 'https://gateway.filen.io', EGEST = ['https://egest.filen.io','https://egest.filen.net'], te = new TextEncoder, td = new TextDecoder;
-  const C = W.comp = {files:[], connected:false, state:'idle', msg:'', load, connect, forget, start};
+  const C = W.comp = {files:[], connected:false, msg:'', load, start};
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
   const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x,16)));
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const rest = () => new Promise(r => setTimeout(r));
-  const say = m => { C.msg = m; document.querySelectorAll('#full-note,#c-msg').forEach(e => e.textContent = m); };
+  const say = m => { C.msg = m; document.querySelectorAll('#full-note').forEach(e => e.textContent = m); };
 
   const idb = (mode, fn) => new Promise((ok, no) => { const o = indexedDB.open('wrld-comp', 1); o.onupgradeneeded = () => o.result.createObjectStore('c'); o.onerror = () => no(o.error);
     o.onsuccess = () => { const t = o.result.transaction('c', mode), r = fn(t.objectStore('c')); t.oncomplete = () => { ok(r.result); o.result.close(); }; t.onerror = () => no(t.error); }; });
@@ -16,7 +15,7 @@
   function parse(link) { const m = link.trim().match(/\/[fd]\/([0-9a-f-]{36})(?:#|%23)([^\s?&]+)/i); return m && {id:m[1], key:decodeURIComponent(m[2])}; }
   async function api(path, body) {
     let r; try { r = await fetch(GATE+path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); } catch { throw Error('Couldn’t reach Filen. Check your connection and try again.'); }
-    const j = await r.json(); if (!j.status) throw Error(j.code === 'wrong_password' ? 'That link has a password. Make one without a password and paste it here.' : 'Filen says this link isn’t available. Check that sharing is still on.'); return j.data;
+    const j = await r.json(); if (!j.status) throw Error(j.code === 'wrong_password' ? 'That link has a password. Make one without a password and put it in link.js.' : 'Filen says this link isn’t available. Check that sharing is still on.'); return j.data;
   }
   const hash = async s => hex(await crypto.subtle.digest('SHA-1', te.encode(hex(await crypto.subtle.digest('SHA-512', te.encode(s))))));
   function opener(key) { // names and file keys are AES-GCM encrypted with the link's key
@@ -27,7 +26,7 @@
 
   async function pull({id, key}) {
     say('Opening your comp');
-    const info = await api('/v3/dir/link/info', {uuid:id}); if (info.hasPassword) throw Error('That link has a password. Make one without a password and paste it here.');
+    const info = await api('/v3/dir/link/info', {uuid:id}); if (info.hasPassword) throw Error('That link has a password. Make one without a password and put it in link.js.');
     const tree = await api('/v3/dir/download/link', {uuid:id, parent:info.parent, password:await hash('empty')}), open = opener(key), dirs = new Map();
     try { for (let i = 0; i < tree.folders.length; i += 200) await Promise.all(tree.folders.slice(i,i+200).map(async d => dirs.set(d.uuid, {p:d.parent, n:(await open(d.name)).name.trim()}))); }
     catch { throw Error('The key at the end of that link is wrong. Copy the whole link again.'); }
@@ -106,6 +105,8 @@
   const eraOf = d => (ERA.find(([r]) => r.test(d)) || [,''])[1];
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
   // words in brackets that mean "another version of the same song"
+  // Extended versions are session edits of real songs, so they never become songs themselves. An "Extended Edition" is a released album.
+  const isEdit = f => !/1\. Released Disc/.test(f.dir) && (/\bextended\b(?! edition)/i.test(f.dir) || /[\(\[{][^)\]}]*\bextended\b/i.test(f.name));
   const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
   const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').replace(/([a-z])_([a-z]{1,2})\b/gi,"$1'$2").trim();
   const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
@@ -129,6 +130,7 @@
   async function build(raw) {
     if (!facts) loadFacts();
     const files = raw.map(r => ({id:r[0], name:r[1], dir:r[2], size:r[3], raw:r, song:null, kind:(KIND.find(([x]) => x.test(r[2]))||[,'extra'])[1]}));
+    for (const f of files) if (f.kind === 'song' && isEdit(f)) f.kind = 'edit';
     const byKey = new Map(), all = [...W.songs], ids = new Set(W.songs.map(s => s.id));
     W.songs.forEach(s => { s.files = []; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
     // Released folder first, so a song that came out is never filed as unreleased
@@ -143,6 +145,8 @@
         s = {id, title:x.clean, short:sh, key:W.norm(sh), rec:'', rel:'', sur:'', len:0, prod:[], bpm:0, era:e||'POST', status:out?'released':'unreleased', project:{slug:'',name:out?folder:'',rel:''}, files:[], keys:[k]}; all.push(s); byKey.set(k,[s]); }
       s.files.push(f); f.song = s;
     }
+    for (const f of files) if (f.kind === 'edit') { const x = split(bare(f.name)), e = eraOf(f.dir), h = (byKey.get(key(x.title)) || []).filter(s => s.files.length); f.label = x.title; f.ver = x.ver; f.out = false; f.from = f.dir.split('/').pop().replace(/^\d+\.\s*/,''); f.era = e;
+      const s = h.find(q => q.era === e) || h[0]; if (s) { s.files.push(f); f.song = s; } }
     // Sessions, loops and stems are named after the song. Two songs can share one ("A + B").
     const link = (f, t) => { for (const p of t.split(' + ')) { const h = byKey.get(key(p)); if (h) { const e = eraOf(f.dir), s = h.find(q => q.era === e) || h[0]; s.files.push(f); f.song ??= s; } } };
     for (const f of files) { if (f.kind === 'session') link(f, bare(f.name)); else if (f.kind === 'inst' && /Loops|Stems/.test(f.dir)) link(f, f.dir.split('/')[2]||''); f.label ??= bare(f.name); }
@@ -158,20 +162,16 @@
     n = 0; for (const s of all) { if (++n % 300 === 0) await rest(); if (s.files?.length) applyFacts(s); }
     for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
     for (const f of files) { f.era ||= (f.kind === 'inst' ? '' : eraOf(f.dir)) || f.song?.era || '';
-      if (f.kind === 'song' && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
+      if ((f.kind === 'song' || f.kind === 'edit') && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
     C.files = files; return all;
   }
 
   let src = [], opened; C.ready = new Promise(r => { opened = r; }); // settles once the saved comp is in
-  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; C.state = 'ready'; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (W.now !== 'connect' && scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); opened(); W.store.set('has-comp', true); measureAll().catch(() => {}).then(() => C.allCovers?.()); }
-  async function connect(link) {
-    const l = parse(link); if (!l) throw Error('That isn’t a Filen folder link. It should look like app.filen.io/#/f/ followed by a long code.');
-    C.state = 'loading'; try { const raw = await pull(l); await use(raw); try { await idb('readwrite', s => { s.put(raw,'list'); return s.put({link:l, at:Date.now()},'link'); }); } catch {} } catch (e) { C.state = 'idle'; say(''); throw e; }
-  }
-  async function forget() { try { await idb('readwrite', s => s.clear()); } catch {} location.reload(); }
+  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); opened(); W.store.set('has-comp', true); measureAll().catch(() => {}).then(() => C.allCovers?.()); }
   async function start() {
-    let raw, l; try { await C.covers?.().catch(() => {}); lens = await idb('readonly', s => s.get('lens')) || {}; l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
-    if (!l) { W.store.set('has-comp', false); return opened(); } if (raw) await use(raw);
-    if (Date.now() - l.at > 216e5 || !raw) try { const now = await pull(l.link); if (!raw || now.length !== raw.length || now.some((r,i) => r[0] !== raw[i][0])) await use(now); else say(''); await idb('readwrite', s => { s.put(now,'list'); return s.put({link:l.link, at:Date.now()},'link'); }); } catch { say(''); } // keep the saved list when offline
+    const l = parse(window.FILEN || ''); if (!l) return opened();
+    let raw, at = 0; try { await C.covers?.().catch(() => {}); lens = await idb('readonly', s => s.get('lens')) || {}; const was = await idb('readonly', s => s.get('link')); if (was?.link.id === l.id) { at = was.at; raw = await idb('readonly', s => s.get('list')); } } catch {}
+    if (raw) await use(raw);
+    if (Date.now() - at > 216e5 || !raw) try { const now = await pull(l); if (!raw || now.length !== raw.length || now.some((r,i) => r[0] !== raw[i][0])) await use(now); else say(''); await idb('readwrite', s => { s.put(now,'list'); return s.put({link:l, at:Date.now()},'link'); }).catch(() => {}); } catch (e) { say(raw ? '' : e.message); opened(); } // keep the saved list when offline
   }
 })();
