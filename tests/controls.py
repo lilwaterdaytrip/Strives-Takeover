@@ -365,6 +365,18 @@ def names(br): # same title, different songs; one song, several names. Needs WRL
     s=pg.evaluate("W.all.filter(s=>/^(4 Ever|Feel It|Double Date|Rich Gang|Trail)$/.test(s.title)).map(s=>[s.title,s.rec,W.best(s).name]).sort()");ok('songs filed under two names are one song',[x[0] for x in s]==['4 Ever','Double Date','Trail'] and all(x[1] for x in s),s)
     def deck():go(pg,'games');go(pg,'play-practice');return pg.evaluate("W.store.get('deck')")
     a=deck();b=deck();pg.reload();pg.wait_for_function('W.comp.connected');d=deck();ok('the deck carries on instead of shuffling again',a['seed']==b['seed']==d['seed'] and a['i']<b['i']<d['i'],[a,b,d])
+def hints(br): # the daily song: solo or feature, the same-month glow, and hints that cost a guess. Needs WRLD_FACTS=1
+    for w,h in((1280,860),(390,844)):
+        pg=page(br,w,h);join(pg);pg.wait_for_function('W.comp.connected');go(pg,'play-daily');pg.click('.g-hint');pg.wait_for_timeout(200);D=lambda:pg.evaluate("W.store.get('daily')");a=D()['answer'];ok(f'{w} a hint opens one box and uses a guess',pg.locator('.g-tip .g-clue').count()==1 and 'Guess 2 of 8' in pg.inner_text('.g-ask label') and D()['guesses'][0][0]=='?',pg.inner_text('.g-tip'))
+        m=pg.evaluate("""a=>{const s=W.byId.get(a),o=W.all.filter(x=>x.id!==a&&x.len&&x.rec.length===8&&!/interlude|skit|intro|outro|speaks/i.test(x.title));return [o.find(x=>x.rec!==s.rec&&x.rec.slice(0,6)===s.rec.slice(0,6)),o.find(x=>x.rec.slice(0,6)!==s.rec.slice(0,6))].map(x=>x&&x.title)}""",a)
+        for k,x in enumerate(m):
+            if not x:continue
+            pg.fill('#g-q',x);pg.wait_for_timeout(80);j=pg.evaluate("t=>[...document.querySelectorAll('.g-opt')].findIndex(o=>[...o.childNodes][0].textContent.trim()===t)",x);pg.locator('.g-opt').nth(j).click();pg.wait_for_timeout(200);g=pg.evaluate("(e=>[e.querySelectorAll('.g-near').length,e.querySelector('.g-near')?.innerText||''])(document.querySelector('.g-guess'))");ok('a song from '+('the same month glows' if k==0 else 'another month does not glow'),g[0]==(k==0) and (k or 'same month' in g[1]),[x,g]);k or pg.screenshot(path=OUT+f'hint-{w}.png')
+        ok('solo or feature took the place of BPM',pg.evaluate("[...document.querySelector('.g-guess').querySelectorAll('.g-clue small')].map(x=>x.textContent)")==['Era','Recorded','Length','Solo or feature','Producer','Studio','Engineer'])
+        pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300);ok('hints are still there after a reload',pg.locator('.g-tip').count()==1)
+        for _ in range(9):pg.evaluate("document.querySelector('.g-hint').click()")
+        z=D()['guesses'];tips=[x for x in z if x[0]=='?'];ok('never the same hint twice, and the last guess is his',len(tips)==len(set(tips)) and (len(z)==7 or 'None left' in pg.inner_text('.g-hint')) and pg.locator('.g-ask').is_visible(),z);pg.fill('#g-q',pg.evaluate('a=>W.byId.get(a).title',a));pg.wait_for_timeout(80);j=pg.evaluate("t=>[...document.querySelectorAll('.g-opt')].findIndex(o=>[...o.childNodes][0].textContent.trim()===t)",pg.evaluate('a=>W.byId.get(a).title',a));pg.locator('.g-opt').nth(j).click();pg.wait_for_timeout(300);ok('the win counts the hints',f'You used {len(tips)} hint' in pg.inner_text('.g-end') and f'Got it in {len(z)+1}' in pg.inner_text('.g-end') and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'),pg.inner_text('.g-end p'))
+    F=pg.evaluate("W.all.length");ok('songs loaded',F>500,F)
 def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes
     import io,zipfile,struct,wave
     def wav(date,clock,secs=.8,hz=44100):
@@ -422,7 +434,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','folders','names','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','sessions','buys','folders','names','hints','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

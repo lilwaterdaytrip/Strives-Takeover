@@ -846,7 +846,7 @@ window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Bad To The Bone.mp3|20180828|138|ATL Jacob|167|5Star Production Studio|Florian Ongonga;Seth Firkins
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Ball.mp3|20180723|122|Andrew Watt & Dre Moon|125|Chalice|EONTHEBOARDS
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Bask In The Moment (v1).mp3|20180715|168|Nick Mira|160||2Fly
-2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Bask In The Moment (v2).mp3|20180715|190|Nick Mira|160||2Fly
+2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Bask In The Moment (v2).mp3|20180715|190|Nick Mira|160||Zach
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/CDROBDRIP.mp3|20181015|141|Rvssian|132|Blue Room West|Hector Castro
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Benji (Friends With Benefits) [v1].mp3|20180921|178|Purps On The Beat|140|Metropolis|Max Lord
 2. Unreleased Discography/8. WRLD ON DRUGS (Sessions)/Big Swag (v1).mp3|20180527|243|Chris Neal & Nick Mira|158|Paramount|BJ Mekk

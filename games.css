@@ -93,3 +93,8 @@ button.g-slot{cursor:pointer;touch-action:manipulation;color:var(--ink)}
 .g-seven .g-guess{grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:12px}.g-seven .g-who{grid-column:1/-1}
 @media(max-width:860px){.g-seven .g-guess{grid-template-columns:repeat(6,minmax(0,1fr))}.g-seven .g-clue:nth-child(n){grid-column:span 3;order:0}.g-seven .g-clue:nth-child(6){grid-column:1/-1}}
 .g-opt[aria-selected=true] small{color:inherit}
+/* same month: a glow drawn with flat rings, no blur to paint */
+.g-near{position:relative;z-index:1;outline:2px solid var(--hot);outline-offset:-2px;box-shadow:0 0 0 2px rgb(255 138 76/.5),0 0 0 4px rgb(255 138 76/.26),0 0 0 7px rgb(255 138 76/.12);background:linear-gradient(rgb(255 138 76/.2),rgb(255 138 76/.2)),var(--panel)}
+.g-hint{justify-self:start;grid-column:1/-1}.g-hint small{margin-inline-start:8px;font-weight:400}.g-hint[aria-disabled=true]{opacity:.55;cursor:default}
+.g-board .g-tip.g-guess{grid-template-columns:minmax(0,1.9fr) minmax(0,5fr)}.g-board .g-tip .g-who{grid-column:auto;order:0;padding:0 10px 0 0}.g-board .g-tip .g-clue:nth-child(n){grid-column:auto;order:0}.g-mark{display:grid;place-items:center;width:48px;height:48px;background:var(--panel);font:700 28px/1 var(--big)}
+@media(max-width:860px){.g-board .g-tip.g-guess{grid-template-columns:max-content minmax(0,1fr)}.g-tip .g-who small{white-space:nowrap}}
