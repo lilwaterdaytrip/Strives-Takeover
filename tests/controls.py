@@ -1,7 +1,7 @@
 # Player controls. Run every part, or name some: python tests/controls.py order seek load save local double pages games gamesphone lengths covers speed
 # and, with WRLD_FACTS=1 set: facts
 # Each part is independent, so they can run at the same time. Run speed alone or its numbers mean nothing.
-import sys,os,time,tempfile,pathlib;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import re,sys,os,time,tempfile,pathlib;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 if sys.argv[1:] and set(sys.argv[1:])<={'stream','streamwav','covers','coversdisk','lengths'}:os.environ['WRLD_SMALL']='1' # these don't need a big comp
 from filen import *
 INIT='''{const A=window.Audio;window.Audio=function(){return window.au=new A()};
@@ -55,7 +55,12 @@ def load(br):
     row(pg,L[0]);playing(pg);S=[x for x in dict.fromkeys(pg.evaluate('S')) if 'Load' in (x or '')];ok('loading percent',len(S)>=3,S);ok('percent clears','Load' not in pg.inner_text('.f-sub'))
     pg.evaluate('net.log=[]');pg.wait_for_timeout(300);ok('next not fetched before 5s',pg.evaluate('net.log.length')==0);to(pg,6);pg.wait_for_timeout(1900);n=pg.evaluate('net.log.length');ok('next fetched early',n==3,n)
     press(pg,'next');playing(pg);ok('early one used',now(pg)==L[1] and pg.evaluate('net.log.length')==n)
-    to(pg,6);pg.wait_for_timeout(1700);a=pg.evaluate('net.log.length');press(pg,'shuffle');pg.wait_for_timeout(1900);ok('turning on shuffle fetches the new next',pg.evaluate('net.log.length')>a);press(pg,'shuffle')
+    to(pg,6);pg.wait_for_timeout(1700);a=pg.evaluate('net.log.length');got=[]
+    for _ in range(6): # one of the few already loaded can come up, and that needs no fetch
+        press(pg,'shuffle');pg.wait_for_timeout(900);got.append(pg.evaluate('net.log.length')>a)
+        if got[-1]:break
+        press(pg,'shuffle');pg.wait_for_timeout(150)
+    ok('turning on shuffle fetches the new next',got[-1],got);press(pg,'shuffle')
     pg.evaluate('net.log=[];net.delay=150');press(pg,'next');[press(pg,'next') for _ in range(4)];w=now(pg);pg.wait_for_function("!au.paused&&au.currentTime>0&&!document.querySelector('.f-sub').textContent.includes('Load')");pg.wait_for_timeout(500);ok('fast skipping lands on the last one',now(pg)==w and not pg.evaluate('au.paused'),w)
     pg.fill('.f-q','sample song 66 v1');pg.wait_for_function("[...document.querySelectorAll('.f-row')].filter(r=>r.style.display!='none').every(r=>r.textContent.includes('66'))");L=pg.evaluate(ROWS) # none of these are downloaded yet
     pg.evaluate('net.fail=true;net.delay=0');row(pg,L[-1]);pg.wait_for_selector('.f-bad',timeout=9000);ok('failure message',True,pg.inner_text('.f-fail span'));pg.screenshot(path=OUT+'c-fail.png')
@@ -92,7 +97,7 @@ def pages(br):
         if not good:ok(f'song rows at {y}',False,q[:3])
     z=pg.evaluate('''()=>{const o=[...new Set(W.comp.files.filter(f=>f.kind==='song'&&!f.out).map(f=>f.era))].map(c=>W.eras.findIndex(e=>e.code===c)).sort((a,b)=>a-b).map(i=>W.eras[i].name);const h=[],sizes=[];let y=0;return {eras:o,files:W.comp.files.filter(f=>f.kind==='song'&&!f.out).length}}''');pg.evaluate('scrollTo(0,0)');heads=[];names={}
     for y in range(0,int(want*64)+900,900):
-        pg.evaluate('y=>scrollTo(0,y)',y);pg.wait_for_timeout(25);names.update(dict(pg.evaluate("[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,(d.querySelector('h2')?'#':'')+(d.querySelector('b')||d.querySelector('h2').firstChild).textContent.trim()])")))
+        pg.evaluate('y=>new Promise(d=>{scrollTo(0,y);requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(d,5)))})',y);names.update(dict(pg.evaluate("[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,(d.querySelector('h2')?'#':'')+(d.querySelector('b')||d.querySelector('h2').firstChild).textContent.trim()])")))
     flat=[names[i] for i in range(int(want))];groups=[]
     for t in flat:groups.append([t[1:]]) if t[0]=='#' else groups[-1].append(t)
     ok('every unreleased file is listed, by era, and nothing else',[g[0] for g in groups]==z['eras'] and sum(len(g)-1 for g in groups)==z['files'],[z['files'],[(g[0],len(g)-1) for g in groups]])
@@ -109,6 +114,7 @@ def pages(br):
     ok('song rows stay in order while scrolling',len(seen)>100 and max(seen)==want-1,len(seen))
     q=pg.evaluate("[W.all.length,W.line.length,W.all.every(s=>s.files.length),W.known.length]");ok('lists hold only comp songs',q[2] and q[0]==q[1]<q[3],q)
     pg.click('#s-play');playing(pg);ok('play the song list',bool(now(pg)),now(pg))
+    ok('a leak never gets the official cover, its released file does',pg.evaluate("W.comp.files.filter(f=>f.kind!='og'&&!f.out&&f.song).every(f=>!/data-apple/.test(W.sleeve(f.song,f)))&&W.comp.files.some(f=>f.out&&f.song&&/data-apple/.test(W.sleeve(f.song,f)))"))
     go(pg,'home');ok('home shows the city of songs',pg.locator('#page canvas').count()==1 and pg.locator('#t-title').inner_text()!='');pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
     go(pg,'era-goodbye');pg.click('#e-play');pg.wait_for_timeout(500);ok('play an era',bool(now(pg)),now(pg));t=pg.evaluate("[...document.querySelectorAll('.cols b')].map(b=>b.textContent)");ok('era page lists each file','Lucid Dreams (v2)' in t and 'Lucid Dreams' in t,len(t))
     go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'));ok('no My files tab, and no connect page',pg.locator('nav a[href="#files"]').count()==0 and pg.evaluate('!W.pages.connect'))
@@ -258,7 +264,7 @@ def feel(br): # every tap answers, pages move, hearts, swiping back, reduced mot
     pg.wait_for_timeout(700);ok('ten quick taps leave nothing behind',pg.locator('.ping,.fly').count()==0);pg.click('#s-play');pg.wait_for_timeout(120);ok('a button sends out a ring',pg.evaluate('pings')>0,pg.evaluate('pings'))
     pg.evaluate('scrollTo(0,6400)');pg.wait_for_timeout(200);Y=pg.evaluate("[420,484,356].find(y=>document.elementFromPoint(300,y).closest('.row'))");t=pg.evaluate("y=>document.elementFromPoint(300,y).closest('.row').hash",Y);pg.mouse.click(300,Y);pg.wait_for_function('h=>location.hash===h',arg=t);pg.wait_for_timeout(600);ok('a song page grows out of its row',pg.evaluate('seen')==['open','-'] and pg.evaluate('scrollY')==0,pg.evaluate('seen'))
     pg.evaluate("seen.length=0;window.rowsAt=null;addEventListener('settled',()=>queueMicrotask(()=>{rowsAt="+ROWS_+"}),{once:true});history.back()");pg.wait_for_timeout(600);ok('back folds it up, at the same place in the list',pg.evaluate('seen')==['back','-'] and abs(pg.evaluate('scrollY')-6400)<2,[pg.evaluate('seen'),pg.evaluate('scrollY')]);ok('and the rows are there from the first frame',pg.evaluate('rowsAt')>8,pg.evaluate('rowsAt'))
-    pg.evaluate('seen.length=0');pg.click('nav a[href="#eras"]');pg.wait_for_timeout(450);ok('tabs slide',pg.evaluate('seen')==['tab','-'] and 'Eleven' in pg.inner_text('#page'),pg.evaluate('seen'))
+    pg.evaluate('seen.length=0');t0=time.time();pg.click('nav a[href="#eras"]');pg.wait_for_function("seen.at(-1)==='-'",timeout=3000);print('    slide and draw took',round(time.time()-t0,2),'s');ok('tabs slide',pg.evaluate('seen')==['tab','-'] and 'Eleven' in pg.inner_text('#page'),pg.evaluate('seen'))
     for h in('songs','albums','people','games','saved','home'):pg.click(f'nav a[href="#{h}"]')
     pg.wait_for_timeout(700);ok('hurrying through tabs lands on the last',pg.locator('#t-title').count()==1 and not pg.evaluate(VT))
     pg.click('#t-save .save');pg.wait_for_timeout(1400);ok('the cover flies to Saved and counts it',pg.evaluate('flew')==1 and pg.inner_text('#saved-n')=='1' and pg.locator('.fly').count()==0,[pg.evaluate('flew'),pg.inner_text('#saved-n')])
@@ -284,14 +290,17 @@ def look(br): # the look: home band, newest leaks, albums, saved songs
     pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
     a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
     pg.click('#t-next');ok('moving along says which song it is',' of ' in pg.inner_text('#t-kick'),pg.inner_text('#t-kick'))
-    q=pg.evaluate("[document.querySelectorAll('#fresh .row').length,new Set([...document.querySelectorAll('#fresh .row')].map(a=>a.hash)).size]");ok('newest leaks, one row per song',q[0]==q[1] and q[0]==(12 if os.environ.get('WRLD_FACTS') else q[0]) and q[0]>0,q)
+    q=pg.evaluate("[(l=>[l.length,new Set(l.map(a=>a.hash)).size])([...document.querySelectorAll('#fresh .row')].filter(r=>!r.innerText.includes('Studio session')))].flat()");ok('newest leaks, one row per song',q[0]==q[1] and q[0]>0,q)
     go(pg,'leaks');ds=pg.evaluate("[...document.querySelectorAll('#s-list .st')].map(e=>Date.parse(e.textContent))");ok('leaks are newest first',len(ds)>8 and ds[0] and (lambda d:d==sorted(d,reverse=True) and ds[:len(d)]==d)([x for x in ds if x]),ds[:2])
     if os.environ.get('WRLD_FACTS'):q=pg.evaluate("(()=>{const n=new Set(LEAKS.split('\\n').map(l=>W.norm(l.split('|')[0]))),l=W.comp.files.filter(f=>f.kind=='song'&&!f.out);return [l.filter(f=>n.has(W.norm(f.label))).length,l.length]})()");ok('most leaks have a date',q[0]>q[1]*.6,q)
     D="[...document.querySelectorAll('#s-list .row')].map(r=>r.querySelector('b').textContent+' = '+r.querySelector('.st').textContent)";got=[]
     for w in('servin','moshpit','night shift'):pg.fill('#s-q',w);pg.wait_for_timeout(200);got.append(pg.evaluate(D))
-    a,b,c=got;pg.fill('#s-q','');pg.wait_for_timeout(200);ok('Servin is January 1',len(a)==2 and all('Jan 1, 2027' in x for x in a),a);ok('MoshPit is December 30',sum('Dec 30, 2026' in x for x in b)>=8 and not any('Jan' in x for x in b),b);ok('Night Shift is December 31',c and all('Dec 31, 2026' in x for x in c),c)
+    a,b,c=got;pg.fill('#s-q','');pg.wait_for_timeout(200);ok('Servin is January 1',len(a)==2 and all('Jan 1, 2027' in x for x in a),a);ok('MoshPit is December 30',sum('Dec 30, 2026' in x for x in b)>=8 and not any('Jan' in x for x in b),b);ok('Night Shift is December 31',len(c)==2 and all('Dec 31, 2026' in x for x in c),c)
     go(pg,'home');t=pg.evaluate("[...document.querySelectorAll('#fresh .row')].map(r=>r.innerText.replace(/\\n/g,' '))");ok('newest leaks starts with Servin and names both',t[0].startswith('Servin') and 'Also v1.3' in t[0] and any('MoshPit' in x for x in t),t);pg.locator('#fresh').scroll_into_view_if_needed();pg.screenshot(path=OUT+'n-fresh.png');go(pg,'leaks')
-    n=pg.evaluate("W.comp.files.filter(f=>f.kind=='song'&&!f.out).length");ok('leaks page has every unreleased file',f'{n:,} files' in pg.inner_text('#s-n'),pg.inner_text('#s-n'));t=pg.inner_text('#s-list>div:nth-child(2) b');pg.click('#s-list>div:nth-child(2) .s-go');pg.wait_for_timeout(500);ok('a leak plays its own file',now(pg)==t,[t,now(pg)])
+    ok('newest leaks: only the Ha-Ha original file, no Old Me or Clouted',any('haha 7.9.18' in x and 'Dec 29, 2026' in x for x in t) and not any(w in x for x in t for w in('Ha-Ha','Ha Ha','Old Me','Clouted')),t);ok('nothing from before December 29',all(re.search(r'Jan \d+, 2027|Dec (29|3\d), 2026',x) for x in t),len(t))
+    pg.fill('#s-q','haha');pg.wait_for_timeout(200);c=pg.evaluate(D);ok('the original file is on the Leaks page too',len(c)>=1 and 'haha 7.9.18 = Dec 29, 2026' in c[0],c);pg.fill('#s-q','');pg.wait_for_timeout(200)
+    c=pg.evaluate("[...document.querySelectorAll('#s-list .row')].map(r=>[r.querySelector('b').textContent,r.querySelector('.st').textContent,/M12 7h17/.test(r.querySelector('.sleeve').innerHTML)])");ok('the leaks tab is new leaks only, with their sessions',len(c)==13 and ['Night Shift (ProTools)','Dec 31, 2026',True] in c and not any('Old Me' in x[0] for x in c) and sum(x[2] for x in c)==1,c);pg.screenshot(path=OUT+'l-new.png')
+    t=pg.inner_text('#s-list>div:nth-child(2) b');pg.click('#s-list>div:nth-child(2) .s-go');pg.wait_for_timeout(500);ok('a leak plays its own file',now(pg)==t,[t,now(pg)])
     go(pg,'songs');ok('songs filters are not changed by leaks',pg.get_attribute('#s-lists [data-l=un]','aria-pressed')=='true' and pg.input_value('#s-by')=='era')
     h=pg.locator('#s-list .save').nth(2);i=h.get_attribute('data-save');h.click();ok('heart fills and stays on the page',h.get_attribute('aria-pressed')=='true' and pg.evaluate('location.hash')=='#songs')
     pg.reload();pg.wait_for_function('W.comp.connected');go(pg,'saved');ok('saved after a reload',pg.evaluate("[...document.querySelectorAll('.hearts .save')].map(e=>e.dataset.save)")==[i]);pg.click('#v-play');pg.wait_for_function("document.querySelector('.f-name')");ok('saved songs play',bool(now(pg)));pg.click('.hearts .save');go(pg,'songs');go(pg,'saved');ok('taking it off works','Nothing saved' in pg.inner_text('#page'))

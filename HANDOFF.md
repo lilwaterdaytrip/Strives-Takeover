@@ -18,7 +18,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Feel (`feel.js`, `feel.css`, from the owner's "App feel kit"): buttons squash, ring and hop, pages grow out of what was tapped and fold back to the same scroll position, tabs slide, swipe right goes back on a phone, hearts fly to Saved with Undo, a full-screen win for the daily song. Keep the kit's timings. Left out on purpose: blur, glowing shadows and the spotlight tour. Pages use the browser's view transitions, not copies of the page
 - Era pages lay out in blocks of 24 (`blocks` in `pages.js`), so the biggest era opens in about 14 ms
 - Home: news and newest leaks at the top (the owner wants these first), a small random song card, every song as a building in a night skyline, in recorded order, longest in the vault. On this day was taken off Home at the owner's request
-- Leaks (newest first), Albums with singles, Saved (hearts)
+- Leaks: only what leaked since `SINCE` in `pages.js` (December 29, 2026, the owner's cut-off), newest first, with the studio sessions of those songs. Dates and exceptions are in `leaks.js`. Sessions show a zip picture, never a cover. Also Albums with singles, Saved (hearts)
 - News on Home and `#news`: posts live in `news.js`, one `## date headline` block each. The site also reads the copy on GitHub once per visit, from `main` (change `NEWSAT` in `pages.js` if the branch changes). If the repo goes private that read fails and only the copy shipped with the site shows
 - Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
 - Also, eras, people, song pages, search on Ctrl K
@@ -26,7 +26,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Filen: reads the shared folder, unlocks names and audio in the browser, saves the list on the device, rechecks after 6 hours
 - Grouping tested on the real comp: 8,020 files into about 1,200 songs, 538 of 576 sessions and 1,696 of 2,398 original files matched
 - Player bar (the My files tab was removed at the owner's request; its page is still at `#files` because the player tests use it): play, switching tracks and playing across pages tested with fake data
-- Official covers link to Apple's picture server from a fixed list in `art.js`; the comp's own covers win over them, and art drawn in code is the fallback, bundled fonts (Big Shoulders, Atkinson), phone layout
+- Official covers link to Apple's picture server from a fixed list in `art.js`; the comp's own covers win over them, and art drawn in code is the fallback. A leak, session edit or original file never gets an official cover. Also bundled fonts (Big Shoulders, Atkinson), phone layout
 
 ## Not finished
 1. Player controls are tested (next, previous, shuffle, repeat, seek, volume, loading, Try again, early loading, saving zips, phone layout, scrolling, local folder). Testing used fake data and a stand-in for the folder picker. Still to do by hand: pick a real folder, save a real zip over 1 GB, and try a real phone.

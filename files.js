@@ -524,7 +524,7 @@
         r.name.textContent = t.n; r.sub.textContent = t.ok ? t.sub : keep ? sizeOf(t.f.size) + ' in ' + t.sub : `This browser can't play ${t.ext} files`;
         r.save.hidden = !keep; if (keep) { r.save.setAttribute('aria-label', 'Save ' + t.f.name); r.hit.setAttribute('aria-disabled', 'true'); } else r.hit.removeAttribute('aria-disabled'); r.ext.textContent = t.ext;
         el.classList.toggle('f-off', !t.ok);
-        if (r.song !== t.song || t.cf) { r.song = t.song; r.tile.innerHTML = t.song ? W.sleeve(t.song, t.cf) : svg('note'); r.link.hidden = !t.song; if (t.song) { r.link.href = '#song-' + t.song.id; r.link.setAttribute('aria-label', 'Song page for ' + t.song.title); } }
+        if (r.song !== t.song || t.cf) { r.song = t.song; r.tile.innerHTML = t.song || t.cf?.kind === 'session' ? W.sleeve(t.song, t.cf) : svg('note'); r.link.hidden = !t.song; if (t.song) { r.link.href = '#song-' + t.song.id; r.link.setAttribute('aria-label', 'Song page for ' + t.song.title); } }
       }
       if (!r.save.hidden) { const now = saves.get(t.id) || 'Save'; if (r.saved !== now) r.save.textContent = r.saved = now; }
       const on = same(t, cur); if (r.on !== on) { r.on = on; el.classList.toggle('f-cur', on); on ? r.hit.setAttribute('aria-current', 'true') : r.hit.removeAttribute('aria-current'); }
