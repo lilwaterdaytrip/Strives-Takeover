@@ -25,14 +25,14 @@
   W.page('home', {grows:true, render(root) {
     let at;
     const L = W.line; if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
-    root.innerHTML = `<section class="tape"><div class="back" aria-hidden="true"></div>
-      <div class="band now"><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h1 id="t-title"></h1><p id="t-meta"></p><p id="t-era"></p>
-      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></div></div>
-      <div class="wave" id="wave" role="slider" tabindex="0" aria-label="Songs in the order he recorded them" aria-valuemin="1" aria-valuemax="${L.length}"><canvas id="wave-c"></canvas><i id="head"></i></div>
-      <p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller buildings are longer songs. Orange windows mean ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across the city. <b id="full-note">${W.full?.note() || ''}</b></p>
-    </section>
-    <section id="news"><div class="sh"><h2>News</h2><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
-    ${newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div><div class="cols">${newest().map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div></section>` : ''}
+    root.innerHTML = `<div class="front">
+      <section id="news"><div class="sh"><h1>News</h1><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
+      ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : `<p><b id="full-note">${W.full?.note() || ''}</b></p>`}</section>` : ''}
+      <section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
+      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>
+    </div>
+    <div class="wave" id="wave" role="slider" tabindex="0" aria-label="Songs in the order he recorded them" aria-valuemin="1" aria-valuemax="${L.length}"><canvas id="wave-c"></canvas><i id="head"></i></div>
+    <p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller buildings are longer songs. Orange windows mean ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across the city. ${full() ? `<b id="full-note">${W.full?.note() || ''}</b>` : ''}</p>
     <section class="vault"><h2>Longest in the vault</h2><p class="sub">Recorded, then held the longest before release.</p><div id="vault"></div></section>`;
     askNews();
     const $ = id => root.querySelector('#'+id), wave = $('wave'), cv = $('wave-c'), cx = cv.getContext('2d'), head = $('head');
