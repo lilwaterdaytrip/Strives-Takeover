@@ -2,17 +2,17 @@
 window.W = (() => {
   const SITE = '999 WRLD';
   const eras = [
-    ['JUTE','JUICED UP THE EP','jute','2014','20160131','#f2b705','#1b1405','#b3240c','Recording as JuiceTheKidd, posting to SoundCloud from Chicago.'],
-    ['AFF','affliction','affliction','20160131','20170217','#3a2352','#f8f0ff','#ffb0d9','Dorien Theus and Nick Mira arrive, and the sound tightens up.'],
-    ['HIH','Heartbroken In Hollywood 9 9 9','hollywood','20170217','20170412','#b81f48','#ffffff','#ffd9a0','Two months where the emo side takes over.'],
-    ['JW999','JuiceWRLD 9 9 9','juicewrld-999','20170412','20170615','#55100f','#ffeadf','#ff8a5c','The EP that had Lucid Dreams on it first.'],
-    ['BDM','BINGEDRINKINGMUSIC','bingedrinkingmusic','20170615','20171029','#70380f','#fff3e0','#ffb95e','Darker beats, mostly Nick Mira.'],
-    ['ND',"NOTHING'S DIFFERENT </3",'nothings-different','20171029','20171222','#454a54','#ffffff','#ff9dba','The last SoundCloud stretch before the album.'],
-    ['GBGR','Goodbye & Good Riddance','goodbye','20171222','20180523','#1a5aa6','#ffffff','#ffe04a','The debut album. Heartbreak, and the whole world listening.'],
-    ['WOD','WRLD ON DRUGS','wrld-on-drugs','20180523','20181019','#f5c3d4','#2d0d2c','#a80f5f','A summer of sessions and a full tape with Future.'],
-    ['DRFL','Death Race For Love','death-race','20181019','20190308','#e5541d','#1a0700','#fff0c4','22 songs, a lot of them made in a few January days.'],
-    ['OUT','Outsiders','outsiders','20190308','20191208','#0b6a74','#ffffff','#ffd166','The album for the oddballs, and his last year of recording.'],
-    ['POST','Posthumous','posthumous','20191208','','#bfd9f0','#10203d','#b8235a','Everything released since December 8, 2019.'],
+    ['JUTE','JUICED UP THE EP','jute','2014','20160131','#1a1508','#ece8e1','#cfa23a','Recording as JuiceTheKidd, posting to SoundCloud from Chicago.'],
+    ['AFF','affliction','affliction','20160131','20170217','#160f1e','#ece8e1','#a688c4','Dorien Theus and Nick Mira arrive, and the sound tightens up.'],
+    ['HIH','Heartbroken In Hollywood 9 9 9','hollywood','20170217','20170412','#1f0b12','#ece8e1','#d8647f','Two months where the emo side takes over.'],
+    ['JW999','JuiceWRLD 9 9 9','juicewrld-999','20170412','20170615','#1b0b09','#ece8e1','#d9735a','The EP that had Lucid Dreams on it first.'],
+    ['BDM','BINGEDRINKINGMUSIC','bingedrinkingmusic','20170615','20171029','#1a1209','#ece8e1','#c68d4c','Darker beats, mostly Nick Mira.'],
+    ['ND',"NOTHING'S DIFFERENT </3",'nothings-different','20171029','20171222','#141519','#ece8e1','#a4abba','The last SoundCloud stretch before the album.'],
+    ['GBGR','Goodbye & Good Riddance','goodbye','20171222','20180523','#0b1322','#ece8e1','#6d9ad6','The debut album. Heartbreak, and the whole world listening.'],
+    ['WOD','WRLD ON DRUGS','wrld-on-drugs','20180523','20181019','#1c0e19','#ece8e1','#cc76ab','A summer of sessions and a full tape with Future.'],
+    ['DRFL','Death Race For Love','death-race','20181019','20190308','#1d0f09','#ece8e1','#e57d45','22 songs, a lot of them made in a few January days.'],
+    ['OUT','Outsiders','outsiders','20190308','20191208','#081718','#ece8e1','#5aada9','The album for the oddballs, and his last year of recording.'],
+    ['POST','Posthumous','posthumous','20191208','','#0f1217','#ece8e1','#94a3bd','Everything released since December 8, 2019.'],
   ].map(([code,name,slug,from,to,bg,ink,hot,note]) => ({code,name,slug,from,to,bg,ink,hot,note}));
   const era = c => eras.find(e => e.code === c) || eras[6];
 
@@ -65,27 +65,33 @@ window.W = (() => {
   // Original sleeve art, drawn from the song's own numbers. One small inline SVG, no images to download.
   const sleeveCache = new Map();
   function sleeve(s, f) { // the real cover when the comp has one (covers.js). f: the file, when it is for one version
-    const real = W.cover?.(s, f); if (real) return real; if (f) return sleeve0(s).replace('data-c=', `data-f="${f.id}" data-c=`); return sleeve0(s);
+    const real = W.cover?.(s, f); if (real) return real; const a = official(s) || sleeve0(s); return f ? a.replace('data-c=', `data-f="${f.id}" data-c=`) : a;
   }
+  // The cover it came out with (art.js). Used until the comp's own cover is read
+  const official = s => { if (s.status !== 'released') return ''; const u = ART.singles[s.key] || ART.albums[s.project?.slug]; return u ? `<img class="sleeve" src="${u}/160x160bb.jpg" alt="" loading="lazy" decoding="async" draggable="false" data-apple data-c="${s.id}">` : ''; };
+  const large = h => h.replace('/160x160bb.jpg" alt="" loading="lazy"', '/640x640bb.jpg" alt=""');
+  addEventListener('error', ev => { const i = ev.target; if (i.dataset?.apple === undefined) return; const s = byId.get(i.dataset.c); i.outerHTML = s ? sleeve0(s) : ''; }, true); // offline
+  // The cover again, huge and dim behind a page's top. A tiny copy stretched out is already soft, so there is no blur to pay for
+  function backdrop() { for (const b of document.querySelectorAll('.back')) { const i = b.parentElement.querySelector('.lp img.sleeve'), u = i ? i.dataset.apple === undefined ? i.src : i.src.replace(/\/\d+x\d+bb/, '/40x40bb') : ''; if (b.dataset.u !== u) { b.dataset.u = u; b.style.backgroundImage = u && `url("${u}")`; } } }
+  addEventListener('covered', backdrop);
   function sleeve0(s) {
     if (sleeveCache.has(s.id)) return sleeveCache.get(s.id);
-    const e = era(s.recEra), r = rng(s.id), k = Math.floor(r()*5), f = n => n.toFixed(1); let g = '';
-    const flip = r() < .5, back = flip ? e.hot : e.ink, a = e.bg, b = flip ? e.ink : e.hot, n = 3 + Math.floor(r()*5), rot = Math.floor(r()*360);
-    if (k === 0) for (let i=n;i>0;i--) g += `<circle cx="${f(30+r()*40)}" cy="${f(30+r()*40)}" r="${f(i*9)}" fill="${i%2?a:b}"/>`;
-    if (k === 1) for (let i=0;i<n+2;i++) g += `<rect x="-20" y="${i*100/(n+2)}" width="140" height="${f(4+r()*9)}" fill="${i%3?b:a}" transform="rotate(${rot%50-25} 50 50)"/>`;
-    if (k === 2) { const p=[]; const c=5+n; for(let i=0;i<c*2;i++){const R=i%2?18+r()*8:44,t=Math.PI*i/c;p.push(f(50+R*Math.cos(t))+','+f(50+R*Math.sin(t)))} g=`<polygon points="${p.join(' ')}" fill="${a}"/><circle cx="50" cy="50" r="${f(7+r()*9)}" fill="${b}"/>`; }
-    if (k === 3) g = `<path d="M50 86C8 56 14 18 36 18c9 0 14 8 14 13 0-5 5-13 14-13 22 0 28 38-14 68z" fill="${a}" transform="rotate(${rot%40-20} 50 50)"/><path d="M54 14 42 42l14 8-12 40" fill="none" stroke="${back}" stroke-width="5"/>`;
-    if (k === 4) for (let i=0;i<9;i++) { const h = 12+r()*70; g += `<rect x="${9+i*9.4}" y="${f(50-h/2)}" width="5.6" height="${f(h)}" fill="${i===n?a:b}"/>`; }
-    const svg = `<svg class="sleeve" data-c="${s.id}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${back}"/>${g}</svg>`;
+    const e = era(s.recEra), r = rng(s.id), k = Math.floor(r()*4), f = n => n.toFixed(1); let g = '';
+    if (k === 0) { const y = 42+r()*16; g = `<circle cx="50" cy="${f(y)}" r="24" fill="${e.hot}"/>`; for (let i = 0; i < 6; i++) g += `<rect y="${f(y+2+i*5)}" width="100" height="${f(1+i*.7)}" fill="${e.bg}"/>`; } // a low sun
+    const draw = (d, w) => `<path d="${d}" fill="none" stroke="${e.hot}" stroke-width="${w}"/>`; let d = ''; // one path each: lists hold dozens of these
+    if (k === 1) { for (let i = 0; i < 24; i++) { const h = 6+r()*r()*74; d += `M${15+i*3} ${f(50-h/2)}v${f(h)}`; } g = draw(d, 1.4); } // a waveform
+    if (k === 2) { const x = 30+r()*40, y = 30+r()*40; for (let i = 7; i < 80; i += 8) d += `M${f(x-i)} ${f(y)}a${i} ${i} 0 1 0 ${2*i} 0a${i} ${i} 0 1 0 ${-2*i} 0`; g = draw(d, .9); } // rings
+    if (k === 3) { const x = 30+r()*40; for (let i = 0; i < 13; i++) d += `M${f(x)} 46L${-90+i*23} 100`; g = draw(d + 'M0 46h100', 1); } // a road at night
+    const svg = `<svg class="sleeve" data-c="${s.id}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${e.bg}"/>${g}</svg>`;
     sleeveCache.set(s.id, svg); return svg;
   }
 
-  // Dark or light, remembered on this device. The head of index.html sets it before anything is drawn.
-  const html = document.documentElement, themeBtn = document.getElementById('theme');
-  const theme = () => { const light = html.dataset.theme === 'light'; themeBtn.setAttribute('aria-label', `Switch to ${light ? 'dark' : 'light'} mode`);
-    themeBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${light ? 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z' : 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.900l1.4 1.400M17.7 17.700l1.4 1.400M2 12h2M20 12h2M6.3 17.700l-1.4 1.400M19.1 4.900l-1.4 1.4'}"/></svg>`;
-    document.querySelector('meta[name=theme-color]').content = light ? '#ffffff' : '#0b1621'; };
-  themeBtn.onclick = () => { html.dataset.theme = html.dataset.theme === 'light' ? 'dark' : 'light'; store.set('theme', html.dataset.theme); theme(); dispatchEvent(new Event('themechange')); }; theme();
+  // The record behind a sleeve, its label in the era's colours. It turns while that song plays (files.js calls spin).
+  let turning = '';
+  const disc = s => { const e = era(s.recEra || s.era); return `<span class="disc${turning === s.id ? ' on' : ''}" data-disc="${s.id}" style="--lab:${e.bg};--mark:${e.hot}" aria-hidden="true"></span>`; };
+  const spin = id => { if (id === turning) return; turning = id; for (const d of document.querySelectorAll('.disc')) d.classList.toggle('on', d.dataset.disc === id); };
+  const fit = t => `--t:${/\S{16}/.test(t) ? .5 : t.length < 9 ? 1 : t.length < 15 ? .8 : t.length < 24 ? .62 : t.length < 40 ? .48 : .4}`; // short names are set bigger, one very long word smaller
+
   const colors = e => `--bg:${e.bg};--ink:${e.ink};--hot:${e.hot};--on-hot:${e.bg}`; // a band in an era's own colours
 
   // Hearts: saved songs, newest first, kept on this device
@@ -116,6 +122,6 @@ window.W = (() => {
     scrollTo(0, y); dispatchEvent(new Event('settled')); // long lists draw the rows for that spot right away
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,colors,heart,keep,saved:() => kept,row,versions,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,disc,spin,fit,large,backdrop,colors,heart,keep,saved:() => kept,row,versions,page,route,go,MON};
 })();
 W.index(W.songs);

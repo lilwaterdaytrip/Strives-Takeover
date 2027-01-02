@@ -1,6 +1,6 @@
 # 999 WRLD handoff (January 1, 2027)
 
-The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, branch `wrld-draft`, folder `wrld/`. Plain HTML, CSS and JavaScript, no build step. `main` holds an older, separate site called "999 Log"; leave it alone until the owner decides.
+The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at the top of the repo. Plain HTML, CSS and JavaScript, no build step. It replaced an earlier site called "999 Log", which is still on branch `own-look`.
 
 ## The owner's rules
 - Never put the owner's name or email in any file, comment or commit. The repo is public.
@@ -10,6 +10,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - It is private, for him only. Never write his Filen link into code, commits, issues or this file. He pastes it into the app.
 - juicewrld.io and juicewrldapi.com are inspiration. Ours should be better.
 - Push to GitHub whenever there is a rough draft.
+- Dark only. No stars, no Chicago flag blue and red: the owner hated them. Colour comes from the covers and the lit windows.
 - No posthumous songs in the games.
 - Files in his library are only ever read, never renamed or changed.
 
@@ -17,19 +18,19 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - Look: the Chicago flag design from the `own-look` branch (999 Log), merged January 1, 2027. Dark by default, light mode button, pale blue stripes, red stars, hard edges. Era pages and the Eras list keep each era's colours
 - Feel (`feel.js`, `feel.css`, from the owner's "App feel kit"): buttons squash, ring and hop, pages grow out of what was tapped and fold back to the same scroll position, tabs slide, swipe right goes back on a phone, hearts fly to Saved with Undo, a full-screen win for the daily song. Keep the kit's timings. Left out on purpose: blur, glowing shadows and the spotlight tour. Pages use the browser's view transitions, not copies of the page
 - Era pages lay out in blocks of 24 (`blocks` in `pages.js`), so the biggest era opens in about 14 ms
-- Home: random song, waveform of every song in recorded order, newest leaks, on this day, longest in the vault
+- Home: random song, every song as a building in a night skyline, in recorded order, newest leaks, longest in the vault. On this day was taken off Home at the owner's request
 - Leaks (newest first), Albums with singles, Saved (hearts)
 - Songs (search, filter, sort), eras, people, song pages, search on Ctrl K
 - Games: daily song, practice, higher or lower, put in order, blind ranking
 - Filen: reads the shared folder, unlocks names and audio in the browser, saves the list on the device, rechecks after 6 hours
 - Grouping tested on the real comp: 8,020 files into about 1,200 songs, 538 of 576 sessions and 1,696 of 2,398 original files matched
 - Player bar and My files (comp or a local folder): play, switching tracks and playing across pages tested with fake data
-- Original cover art drawn in code, bundled fonts (Big Shoulders, Atkinson), phone layout
+- Official covers link to Apple's picture server from a fixed list in `art.js`; the comp's own covers win over them, and art drawn in code is the fallback, bundled fonts (Big Shoulders, Atkinson), phone layout
 
 ## Not finished
 1. Player controls are tested (next, previous, shuffle, repeat, seek, volume, loading, Try again, early loading, saving zips, phone layout, scrolling, local folder). Testing used fake data and a stand-in for the folder picker. Still to do by hand: pick a real folder, save a real zip over 1 GB, and try a real phone.
 2. The owner connected his real comp on January 1, 2027. He has not reported back on how it runs yet.
-3. A copy is on his Windows PC in `Downloads/Strives-Takeover`. Opening `wrld/index.html` from disk is tested in Chrome: it connects, plays and remembers the comp. Chrome logs two harmless font preload errors that way. The Mac is not set up.
+3. A copy is on his Windows PC in `Downloads/Strives-Takeover`. Opening `index.html` from disk is tested in Chrome: it connects, plays and remembers the comp. Chrome logs two harmless font preload errors that way. The Mac is not set up.
 4. Done: mp3s start from a small first read and are fed in while the rest downloads (`streamMp3` in `files.js`). Wavs start on their first 4 MB, then the whole file takes over, which can be a tiny gap. m4a and flac still download fully first. Songs and era pages list every file on its own row, by era, A to Z; Home, search and games still use one entry per song.
 5. Done: dates, lengths, producers, tempo, studios and engineers come from `facts.js`, matched by comp file name. It is made by `tests/facts.py` from the juicewrldapi.com public API (run it again for new songs). Songs it lacks get their length from the mp3's own header. The owner first offered Darthh's Juice WRLD Discography Tracker on Google Sheets, but its owner has copying and downloading turned off. If he gets a copy of it, compare the two.
 6. About 700 original files and 38 sessions don't match a song yet. They still show in My files.
@@ -39,11 +40,10 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 
 ## Waiting on the owner
 - Make the GitHub repo private (it is public)
-- Does this replace 999 Log on `main`, or keep both
 - Songs to leave out, if any
 
 ## Files
-`data.js` official songs and dates. `facts.js` recording facts for comp files. `covers.js` covers read from the mp3s' own tags, shrunk and kept in IndexedDB; drawn art is the fallback. Every version uses the picture in its own file. A song as a whole uses its released cover, or the one from the era he recorded it in, with posthumous last. A leak never borrows a released cover. All covers are fetched once after connecting, then held in memory so none load while scrolling (the owner's rule). `leaks.js` the day each leak was added, made from `data/leaks.json` of 999 Log; about a third of his leaks are not in it and show no date. `core.js` eras, theme, hearts, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
+`data.js` official songs and dates. `facts.js` recording facts for comp files. `covers.js` covers read from the mp3s' own tags, shrunk and kept in IndexedDB; drawn art is the fallback. Every version uses the picture in its own file. A song as a whole uses its released cover, or the one from the era he recorded it in, with posthumous last. A leak never borrows a released cover. All covers are fetched once after connecting, then held in memory so none load while scrolling (the owner's rule). `leaks.js` the day each leak was added, made from `data/leaks.json` of 999 Log (on `own-look`); about a third of his leaks are not in it and show no date. `core.js` eras, theme, hearts, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
 
 ## Tests
-Python with Playwright, from `wrld/`: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed), `python3 tests/controls.py` (every player control, or name parts: `order seek load save local double pages look feel games gamesphone lengths covers coversdisk stream streamwav speed`, plus `facts` and `artspeed` with `WRLD_FACTS=1` set; run `speed` and `feelspeed` alone, and no more than two or three parts at once: each test browser takes about 700 MB). Needs `pip install playwright cryptography pillow`. Set `WRLD_CHROME=chrome` to use the installed Chrome. Screenshots go to the temp folder, or to `WRLD_OUT`.
+Python with Playwright, from the top folder: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed), `python3 tests/controls.py` (every player control, or name parts: `order seek load save local double pages look feel games gamesphone lengths covers coversdisk stream streamwav speed`, plus `facts` and `artspeed` with `WRLD_FACTS=1` set; run `speed` and `feelspeed` alone, and no more than two or three parts at once: each test browser takes about 700 MB). Needs `pip install playwright cryptography pillow`. Set `WRLD_CHROME=chrome` to use the installed Chrome. Screenshots go to the temp folder, or to `WRLD_OUT`.

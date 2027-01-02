@@ -272,7 +272,7 @@
   function hub(root) {
     const t = W.today(), g = dailyState(t).guesses, won = g.at(-1) === dailySong(t).id, done = won || g.length >= MAX;
     const best = store.get('higher', 0), ord = store.get('order', {played:0, perfect:0}), art = shuffle(pool, W.rng('hub')).slice(0, 2);
-    mount(root, 'HIH', `<h1>Games</h1><div class="g-hub">
+    mount(root, 'HIH', `<div class="flag"><h1>Games</h1></div><div class="g-hub">
       <a class="g-daily" href="#play-daily"><span class="g-q" aria-hidden="true">?</span><h2>Guess today's song</h2>
         <p>Eight guesses, ${comp === 'facts' ? 'with clues from the session: when and where it was recorded, who engineered and produced it, how long it runs, and how fast' : comp ? 'with clues from your comp: its era, whether it came out, how long it runs, and how many versions you have' : 'with clues from the session: when it was recorded, how long it runs, how fast, and who produced it'}.</p>
         <div class="g-today">${pips(g.length, won)}<p><b>${won ? `Solved in ${g.length}` : done ? 'Missed today' : g.length ? `${g.length} of ${MAX} guesses used` : 'Not played today'}</b><br>${streakText(t)}</p></div>

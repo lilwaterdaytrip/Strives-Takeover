@@ -89,7 +89,7 @@
     for (const [e, w, s, file] of seen) {
       const k = keyOf(s, file), p = fileFor(s, file);
       if (k && small.has(k)) {
-        if (e.tagName !== 'IMG') { e.outerHTML = img(s, file, small.get(k)); if (w > 130) ask(); }
+        if (e.tagName !== 'IMG' || e.dataset.apple !== undefined) { e.outerHTML = img(s, file, small.get(k)); if (w > 130) { ask(); dispatchEvent(new Event('covered')); } }
         else if (w > 130 && e.dataset.big !== k) { e.dataset.big = k; large(k).then(u => { if (!u || !e.isConnected) return; const p = new Image(); p.src = u; p.decode().then(() => { e.src = u; }, () => {}); }); }
       } else if (k !== 0 && p && running < 4 && !busy.has(p.id) && (tries.get(p.id) || 0) < 3) {
         running++; busy.add(p.id);
