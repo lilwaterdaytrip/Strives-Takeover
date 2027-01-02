@@ -3,9 +3,9 @@ we will take over strives
 
 ## 999 Log
 
-A fan-made record of every known Juice WRLD song: when it was made, who made it, and what happened to it.
+A fan-made Juice WRLD site: a random song to play, every release, and the newest leaks.
 
-Song data and artwork load live from the free public API at [juicewrld.io](https://juicewrld.io/developers). The site hosts no music and does not link to leaked audio.
+Released songs, artwork and 30 second previews load live from Apple's free [iTunes Search API](https://performance-partners.apple.com/search-api). Leaks come from `data/leaks.json`, a list of titles. The site hosts no music and does not link to leaked audio.
 
 ### Run it
 
@@ -30,9 +30,12 @@ Edit `SITE_NAME` in `js/config.js`, and the `<title>` in `index.html`.
 | Path | What it does |
 | --- | --- |
 | `js/pages/` | One file per page |
-| `js/api.js` | Calls the API and keeps the song list in the browser for 6 hours |
+| `data/leaks.json` | The leaks: title, era number (counting from 0) and the date added. Add a line to add a leak |
+| `js/api.js` | Loads Apple's list and the leaks, and keeps Apple's list in the browser for 6 hours |
+| `js/player.js` | The preview player |
 | `js/ui.js` | Shared pieces: song rows, covers, dates, saved songs |
-| `css/base.css` | Colours, type and shared styles |
+| `css/base.css` | Colours, type, header, song rows and player |
+| `css/pages.css` | The blue band and album tiles |
 | `tests/` | Made-up data and a screenshot test |
 
 ### Test it
@@ -42,6 +45,10 @@ Edit `SITE_NAME` in `js/config.js`, and the `<title>` in `index.html`.
 ```
 PW_DIR=/path/to/folder/ node tests/shot.mjs "#/" "#/songs"
 ```
+
+Add `--light` to check the light theme. Dark is the default.
+
+`node --test tests/data.test.mjs` checks how songs, albums and leaks are sorted and grouped. It needs only Node.
 
 ### Credits
 

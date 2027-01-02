@@ -225,6 +225,24 @@ def artspeed(br): # every song has a cover, 200 different ones; run alone, with 
         for rate,lim in((1,17),(4,34)):
             c.send('Emulation.setCPUThrottlingRate',{'rate':rate});pg.evaluate('scrollTo(0,0)');pg.wait_for_timeout(500);q=pg.evaluate(JS,240);n=pg.evaluate("document.querySelectorAll('img.sleeve').length");ok(f'{r} with covers, cpu {rate}x slower',q['p95']<lim and q['long']<=(rate>1)*2 and n>10,[q,n])
     print('ms at 4x',{r:pg.evaluate("r=>{location.hash=r;const t=performance.now();W.route();document.body.offsetHeight;return Math.round(performance.now()-t)}",r) for r in('home','songs','era-goodbye','play-blind')});go(pg,'home');pg.wait_for_timeout(500);pg.screenshot(path=OUT+'v-home.png')
+def look(br): # the flag look: themes, home band, newest leaks, albums, saved songs
+    pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
+    a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
+    pg.click('#t-next');ok('moving along says which song it is',' of ' in pg.inner_text('#t-kick'),pg.inner_text('#t-kick'))
+    q=pg.evaluate("[document.querySelectorAll('#fresh .row').length,new Set([...document.querySelectorAll('#fresh .row')].map(a=>a.hash)).size]");ok('newest leaks, one row per song',q[0]==q[1] and q[0]==(10 if os.environ.get('WRLD_FACTS') else q[0]) and q[0]>0,q)
+    BG="getComputedStyle(document.body).backgroundColor";d=pg.evaluate(BG);pg.click('#theme');l=pg.evaluate(BG);pg.reload();pg.wait_for_function('W.comp.connected');ok('light mode is remembered',d!=l and pg.evaluate(BG)==l,[d,l]);pg.click('#theme');ok('and back to dark',pg.evaluate(BG)==d)
+    go(pg,'leaks');ds=pg.evaluate("[...document.querySelectorAll('#s-list .st')].map(e=>Date.parse(e.textContent))");ok('leaks are newest first',len(ds)>8 and ds[0] and (lambda d:d==sorted(d,reverse=True) and ds[:len(d)]==d)([x for x in ds if x]),ds[:2])
+    if os.environ.get('WRLD_FACTS'):q=pg.evaluate("(()=>{const n=new Set(LEAKS.split('\\n').map(l=>W.norm(l.split('|')[0]))),l=W.comp.files.filter(f=>f.kind=='song'&&!f.out);return [l.filter(f=>n.has(W.norm(f.label))).length,l.length]})()");ok('most leaks have a date',q[0]>q[1]*.6,q)
+    n=pg.evaluate("W.comp.files.filter(f=>f.kind=='song'&&!f.out).length");ok('leaks page has every unreleased file',f'{n:,} files' in pg.inner_text('#s-n'),pg.inner_text('#s-n'));t=pg.inner_text('#s-list>div:nth-child(2) b');pg.click('#s-list>div:nth-child(2) .s-go');pg.wait_for_timeout(500);ok('a leak plays its own file',now(pg)==t,[t,now(pg)])
+    go(pg,'songs');ok('songs filters are not changed by leaks',pg.input_value('#s-st')=='' and pg.input_value('#s-by')=='era')
+    h=pg.locator('#s-list .save').nth(2);i=h.get_attribute('data-save');h.click();ok('heart fills and stays on the page',h.get_attribute('aria-pressed')=='true' and pg.evaluate('location.hash')=='#songs')
+    pg.reload();pg.wait_for_function('W.comp.connected');go(pg,'saved');ok('saved after a reload',pg.evaluate("[...document.querySelectorAll('.hearts .save')].map(e=>e.dataset.save)")==[i]);pg.click('#v-play');pg.wait_for_function("document.querySelector('.f-name')");ok('saved songs play',bool(now(pg)));pg.click('.hearts .save');go(pg,'songs');go(pg,'saved');ok('taking it off works','Nothing saved' in pg.inner_text('#page'))
+    go(pg,'albums');n=pg.evaluate("[...document.querySelectorAll('.tiles:not(.small) a')].map(a=>a.hash)");ok('albums are listed',len(n)>0,len(n))
+    go(pg,n[0][1:]);w=pg.inner_text('.list .row b >> nth=0');pg.click('#a-play');pg.wait_for_timeout(500);ok('album plays from its first song',pg.evaluate("document.querySelector('.f-name').hash")==pg.evaluate("document.querySelector('.list .row').hash"),[w,now(pg)])
+    for w in(1280,1121,1000,760,390):
+        pg.set_viewport_size({'width':w,'height':844})
+        for r in('home','songs','leaks','albums',n[0][1:],'saved','eras','era-outsiders','song-'+i,'games','files'):
+            go(pg,r);o=pg.evaluate("[document.documentElement.scrollWidth-innerWidth,[...document.querySelectorAll('header *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).length]");any(x>0 for x in o) and ok(f'fits {r} {w}',False,o)
 def stream(br,wav=False): # plays before the download is done. Pieces are the real 1 MB size and arrive late on purpose
     fr=bytes([255,0xFB,0xE0,0])+bytes(1040);ss=lambda n:bytes([n>>21&127,n>>14&127,n>>7&127,n&127]);mp=lambda secs,tag=0:(b'ID3\x03\0\0'+ss(tag)+bytes(tag) if tag else b'')+fr*round(secs*44100/1152)
     w=io.BytesIO();x=wave.open(w,'wb');x.setparams((2,2,44100,0,'NONE',''));x.writeframes(bytes(176400*136));x.close();data={}
@@ -261,7 +279,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','games','gamesphone','lengths','covers','stream','streamwav','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','games','gamesphone','lengths','covers','stream','streamwav','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

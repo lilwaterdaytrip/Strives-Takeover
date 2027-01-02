@@ -29,7 +29,7 @@
   const day = d => `${W.MON[+d.slice(4,6) - 1].slice(0,3)} ${+d.slice(6)}, ${d.slice(0,4)}`;
   const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const slide = (el, from, ms = 160) => { if (!calm.matches && el.animate) el.animate([from, {transform:'none', opacity:1}], {duration:ms, easing:'ease-out'}); };
-  const mount = (root, code, html) => { W.paint(code); const b = document.createElement('div'); b.className = 'g'; b.innerHTML = html; root.append(b); return b; };
+  const mount = (root, _, html) => { const b = document.createElement('div'); b.className = 'g'; b.innerHTML = html; root.append(b); return b; };
   const head = (name, text, extra = '') => `<div class="g-head"><a class="g-back" href="#games">All games</a><h1>${name}</h1><p>${text}</p>${extra}</div>`;
   const songLink = s => `<a href="#song-${s.id}">${esc(s.short)}</a>`;
 

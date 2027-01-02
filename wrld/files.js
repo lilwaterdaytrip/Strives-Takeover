@@ -614,7 +614,7 @@
       const got = await h; if (got?.kind === 'directory') return useDir(got);
       entries.length ? useEntries(entries) : useFiles(loose);
     };
-    const size = () => { root.style.setProperty('--f-top', document.querySelector('header').offsetHeight + 'px'); ask(); };
+    const size = () => { root.style.setProperty('--f-top', (getComputedStyle(document.querySelector('header')).position === 'sticky' ? document.querySelector('header').offsetHeight : 0) + 'px'); ask(); };
     addEventListener('scroll', ask, {passive:true}); addEventListener('resize', size, {passive:true});
     document.addEventListener('dragover', over); document.addEventListener('drop', drop);
     let hoping = false; // he connected before, so wait a moment for it instead of flashing the connect button

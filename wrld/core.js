@@ -78,14 +78,19 @@ window.W = (() => {
     sleeveCache.set(s.id, svg); return svg;
   }
 
-  let paintCode;
-  function paint(code) { // the whole site takes the colour of the era on screen
-    if (code === paintCode) return; paintCode = code;
-    const e = era(code), st = document.documentElement.style;
-    st.setProperty('--bg', e.bg); st.setProperty('--ink', e.ink); st.setProperty('--hot', e.hot);
-    st.colorScheme = e.ink < '#5' ? 'light' : 'dark';
-    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = e.bg;
-  }
+  // Dark or light, remembered on this device. The head of index.html sets it before anything is drawn.
+  const html = document.documentElement, themeBtn = document.getElementById('theme');
+  const theme = () => { const light = html.dataset.theme === 'light'; themeBtn.setAttribute('aria-label', `Switch to ${light ? 'dark' : 'light'} mode`);
+    themeBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${light ? 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z' : 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.900l1.4 1.400M17.7 17.700l1.4 1.400M2 12h2M20 12h2M6.3 17.700l-1.4 1.400M19.1 4.900l-1.4 1.4'}"/></svg>`;
+    document.querySelector('meta[name=theme-color]').content = light ? '#ffffff' : '#0b1621'; };
+  themeBtn.onclick = () => { html.dataset.theme = html.dataset.theme === 'light' ? 'dark' : 'light'; store.set('theme', html.dataset.theme); theme(); dispatchEvent(new Event('themechange')); }; theme();
+  const colors = e => `--bg:${e.bg};--ink:${e.ink};--hot:${e.hot};--on-hot:${e.bg}`; // a band in an era's own colours
+
+  // Hearts: saved songs, newest first, kept on this device
+  let kept = store.get('saved', []);
+  const heart = s => `<button type="button" class="save" data-save="${s.id}" aria-pressed="${kept.includes(s.id)}" aria-label="Save ${esc(s.title)}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.500A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.500c0 2.3 1.5 4 3 5.500l7 7z"/></svg></button>`;
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-save]'); if (!b) return; const id = b.dataset.save, on = !kept.includes(id); kept = on ? [id, ...kept] : kept.filter(x => x !== id); store.set('saved', kept);
+    for (const x of document.querySelectorAll('[data-save]')) if (x.dataset.save === id) x.setAttribute('aria-pressed', on); });
 
   const versions = s => (s.files || []).filter(f => f.kind === 'song').length;
   const under = s => { const n = versions(s); return n ? `${esc(era(s.era).name)}, ${n} version${n > 1 ? 's' : ''}` : 'Producer unknown'; };
@@ -104,11 +109,11 @@ window.W = (() => {
     cleanup = pages[name].render(root, arg);
     const t = typeof pages[name].title === 'function' ? pages[name].title(arg) : pages[name].title;
     document.title = t ? `${t} | ${SITE}` : SITE;
-    const top = ({song:'home',era:'eras',person:'people',play:'games'})[name] || name;
+    const top = ({song:'songs',album:'albums',era:'eras',person:'people',play:'games'})[name] || name;
     document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#'+top ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
     scrollTo(0,0);
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,paint,row,versions,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,colors,heart,saved:() => kept,row,versions,page,route,go,MON};
 })();
 W.index(W.songs);

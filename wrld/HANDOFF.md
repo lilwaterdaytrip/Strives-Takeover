@@ -13,13 +13,15 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - Files in his library are only ever read, never renamed or changed.
 
 ## Done
-- Home: waveform of every song in recorded order, page colour follows the era, on this day, longest in the vault
+- Look: the Chicago flag design from the `own-look` branch (999 Log), merged January 1, 2027. Dark by default, light mode button, pale blue stripes, red stars, hard edges. Era pages and the Eras list keep each era's colours
+- Home: random song, waveform of every song in recorded order, newest leaks, on this day, longest in the vault
+- Leaks (newest first), Albums with singles, Saved (hearts)
 - Songs (search, filter, sort), eras, people, song pages, search on Ctrl K
 - Games: daily song, practice, higher or lower, put in order, blind ranking
 - Filen: reads the shared folder, unlocks names and audio in the browser, saves the list on the device, rechecks after 6 hours
 - Grouping tested on the real comp: 8,020 files into about 1,200 songs, 538 of 576 sessions and 1,696 of 2,398 original files matched
 - Player bar and My files (comp or a local folder): play, switching tracks and playing across pages tested with fake data
-- Original cover art drawn in code, bundled fonts, phone layout
+- Original cover art drawn in code, bundled fonts (Big Shoulders, Atkinson), phone layout
 
 ## Not finished
 1. Player controls are tested (next, previous, shuffle, repeat, seek, volume, loading, Try again, early loading, saving zips, phone layout, scrolling, local folder). Testing used fake data and a stand-in for the folder picker. Still to do by hand: pick a real folder, save a real zip over 1 GB, and try a real phone.
@@ -38,7 +40,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - Songs to leave out, if any
 
 ## Files
-`data.js` official songs and dates. `facts.js` recording facts for comp files. `covers.js` covers read from the mp3s' own tags, shrunk and kept in IndexedDB; drawn art is the fallback. All covers are fetched once after connecting, then held in memory so none load while scrolling (the owner's rule). `core.js` eras, colours, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
+`data.js` official songs and dates. `facts.js` recording facts for comp files. `covers.js` covers read from the mp3s' own tags, shrunk and kept in IndexedDB; drawn art is the fallback. All covers are fetched once after connecting, then held in memory so none load while scrolling (the owner's rule). `leaks.js` the day each leak was added, made from `data/leaks.json` of 999 Log; about a third of his leaks are not in it and show no date. `core.js` eras, theme, hearts, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
 
 ## Tests
-Python with Playwright, from `wrld/`: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed), `python3 tests/controls.py` (every player control, or name parts: `order seek load save local double pages games gamesphone lengths covers coversdisk stream streamwav speed`, plus `facts` and `artspeed` with `WRLD_FACTS=1` set; run `speed` alone). Needs `pip install playwright cryptography pillow`. Set `WRLD_CHROME=chrome` to use the installed Chrome. Screenshots go to the temp folder, or to `WRLD_OUT`.
+Python with Playwright, from `wrld/`: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed), `python3 tests/controls.py` (every player control, or name parts: `order seek load save local double pages look games gamesphone lengths covers coversdisk stream streamwav speed`, plus `facts` and `artspeed` with `WRLD_FACTS=1` set; run `speed` alone). Needs `pip install playwright cryptography pillow`. Set `WRLD_CHROME=chrome` to use the installed Chrome. Screenshots go to the temp folder, or to `WRLD_OUT`.

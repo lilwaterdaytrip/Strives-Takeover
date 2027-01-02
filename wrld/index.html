@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>999 WRLD</title>
-<meta name="claude:search" content="999 WRLD, a fast unofficial Juice WRLD fan site. Drag across every song in the order he recorded them, browse his eras and the producers he worked with, play daily guessing games, and listen to your own music folder in the browser. Bold full-page colour that changes with each era.">
+<meta name="claude:search" content="999 WRLD, a fast unofficial Juice WRLD fan site. Drag across every song in the order he recorded them, browse his eras and the producers he worked with, play daily guessing games, and listen to your own music folder in the browser. A Chicago flag look in dark or light.">
 <meta name="description" content="An unofficial Juice WRLD fan site: every song in the order he recorded them, his eras, his producers, daily games and a player for your own files.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#1a5aa6">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a5aa6'/%3E%3Cpath d='M6 13h3v6H6zM12 7h3v18h-3zM18 10h3v12h-3zM24 14h3v4h-3z' fill='%23ffe04a'/%3E%3C/svg%3E">
-<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#0b1621">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23b3ddf2'/%3E%3Cpath d='M16 2l3.5 8 8.6-1L23 16l5 7-8.6-1L16 30l-3.5-8-8.6 1L9 16 3.9 9l8.6 1z' fill='%23d0102c'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('wrld.theme')) || 'dark'; } catch {}</script>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="pages.css">
 <link rel="stylesheet" href="games.css">
@@ -19,9 +20,10 @@
 <header>
   <a class="logo" href="#home">999 WRLD</a>
   <nav aria-label="Main">
-    <a href="#home">Home</a><a href="#songs">Songs</a><a href="#eras">Eras</a><a href="#people">People</a><a href="#games">Games</a><a href="#files">My files</a>
+    <a href="#home">Home</a><a href="#songs">Songs</a><a href="#leaks">Leaks</a><a href="#albums">Albums</a><a href="#eras">Eras</a><a href="#people">People</a><a href="#games">Games</a><a href="#saved">Saved</a><a href="#files">My files</a>
   </nav>
   <button class="btn alt" id="find-open" type="button">Search</button>
+  <button class="theme" id="theme" type="button"></button>
 </header>
 <main id="page"></main>
 <footer><p>Unofficial fan project, not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. Songs come from your own comp. Dates and credits for the official releases were looked up on juicewrld.io and juicewrldapi.com in January 2027.</p></footer>
@@ -32,6 +34,7 @@
 </dialog>
 <script src="data.js"></script>
 <script src="facts.js"></script>
+<script src="leaks.js"></script>
 <script src="core.js"></script>
 <script src="comp.js"></script>
 <script src="covers.js"></script>
