@@ -18,7 +18,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Look: the night design from the `dark-look` branch, merged January 1, 2027: near-black pages, big titles, records sliding out of the covers, the cover dim behind the top of a page. Dark only
 - Feel (`feel.js`, `feel.css`, from the owner's "App feel kit"): buttons squash, ring and hop, pages grow out of what was tapped and fold back to the same scroll position, tabs slide, swipe right goes back on a phone, hearts fly to Saved with Undo, a full-screen win for the daily song. Keep the kit's timings. Left out on purpose: blur, glowing shadows and the spotlight tour. Pages use the browser's view transitions, not copies of the page
 - Era pages lay out in blocks of 24 (`blocks` in `pages.js`), so the biggest era opens in about 14 ms
-- Home: random song, news, newest leaks, longest in the vault. The song timeline and its skyline version are out, and so is On this day: the owner does not want them back
+- Home: news and the 12 newest leaks first, a smaller random song, then longest in the vault. The song timeline and its skyline version are out, and so is On this day: the owner does not want them back
 - Leaks: only what leaked since `SINCE` in `pages.js` (December 29, 2026, the owner's cut-off), newest first, with the studio sessions of those songs. Dates and exceptions are in `leaks.js`. Sessions show a zip picture, never a cover. Also Albums with singles, Saved (hearts)
 - News on Home and `#news`: posts live in `news.js`, one `## date headline` block each. The site also reads the copy on GitHub once per visit, from `wrld-draft` (change `NEWSAT` in `pages.js` if the branch changes). If the repo goes private that read fails and only the copy shipped with the site shows
 - Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
@@ -39,6 +39,9 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 7. Shared sessions named "A + B" are attached to both songs; check a few by eye.
 8. Done: with the comp connected, every list and game uses only songs in the comp. Official songs not found in it are listed on the Connect page; check that list with him for file names that failed to match.
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
+
+## Future ideas
+- Play an entire studio session, with its takes in the order Juice recorded them. Not started. The sessions are zips of Pro Tools and other project files, some over 1 GB, so first check whether the audio files inside carry usable recording times or take numbers, and whether they can be read without downloading the whole zip
 
 ## Waiting on the owner
 - Make the GitHub repo private (it is public)

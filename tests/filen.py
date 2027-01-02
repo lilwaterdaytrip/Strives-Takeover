@@ -24,6 +24,7 @@ f(Un+ER[0],'Lucid Dreams (v2).mp3');f(Un+ER[0],"Lean Wit' Me (v1).mp3");f(Un+ER[
 f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Lucid Dreams (Extended Outro).mp3');f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Only An Edit (Extended Outro).mp3');f(Un+ER[2],'Floating [Extended].mp3');f(C+'1. Released Discography/17. Fighting Demons (Extended Edition)','Cigarettes.mp3')
 f(Un+ER[3],'Old Me (feat. Juice WRLD).mp3');f(Un+ER[4],'Ha-Ha (v2).mp3');f(Un+ER[1],'Ha Ha (v1).mp3');f('2. Original Files/8. WRLD ON DRUGS (Sessions)','juice wrld - haha 7.9.18.mp3');f(Un+ER[0],'Clouted (with 9DSVN).mp3')
 for n in('Night Shift (ProTools)','Old Me (ProTools)'):f('3. Studio Sessions/7. Goodbye & Good Riddance (Sessions)',n+'.zip',900_000_000)
+for n in('(v1)','(v2)','(Live)'):f(Un+ER[1],f'Stage Song {n}.mp3')
 f(Un+ER[2],"Servin' (v1.2).mp3");f(Un+ER[2],"Servin' (v1.3).mp3");f(Un+ER[0],'Night Shift (v1).mp3')
 for v in('(feat. Juice WRLD) [v1.3]','(feat. Juice WRLD) [v1.4]','(feat. Juice WRLD) [v1.5]','(feat. Juice WRLD) [v1.6]','(feat. Juice WRLD) [v1.7]','(v1)','(v1.1)','(v1.2)'):f(Un+ER[2],f'MoshPit {v}.mp3')
 f('2. Original Files/9. Death Race For Love (Sessions)','Juice Wrld - floating v1.2 (chalice).wav',46_000_000);f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - lean with it v1.0.mp3');f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - dont talk v1.0.mp3')

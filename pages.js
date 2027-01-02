@@ -25,13 +25,13 @@
   W.page('home', {grows:true, render(root) {
     let at;
     const L = W.line; if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
-    root.innerHTML = `<section class="tape"><div class="back" aria-hidden="true"></div>
-      <div class="band now"><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h1 id="t-title"></h1><p id="t-meta"></p><p id="t-era"></p>
-      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></div></div>
-      <p class="key"><b id="full-note">${W.full?.note() || ''}</b></p>
-    </section>
-    <section id="news"><div class="sh"><h2>News</h2><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
-    ${newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div><div class="cols">${newest().map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div></section>` : ''}
+    root.innerHTML = `<div class="front">
+      <section id="news"><div class="sh"><h1>News</h1><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
+      ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().slice(0, 12).map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : '<p><a href="#connect">Connect your comp</a> to see them.</p>'}</section>` : ''}
+      <section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
+      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>
+    </div>
+    <p class="key"><b id="full-note">${W.full?.note() || ''}</b></p>
     <section class="vault"><h2>Longest in the vault</h2><p class="sub">Recorded, then held the longest before release.</p><div id="vault"></div></section>`;
     askNews();
     const $ = id => root.querySelector('#'+id);
@@ -168,7 +168,7 @@
   const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
   const GROUPS = [['song','Versions'],['edit','Session edits'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
   const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, cf:f, ext:f.name.split('.').pop().toLowerCase(), load:(p, part) => W.comp.load(f, p, part)});
-  const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended/i.test(a.ver)-/extended/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
+  const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended|\blive\b/i.test(a.ver)-/extended|\blive\b/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
   function playSongs(songs, from) { // plays the best version of each, starting at one of them
     const l = songs.map(s => [s, best(s)]).filter(x => x[1]); if (!l.length) return false;
     W.player?.play(l.map(x => track(x[1])), from ? Math.max(0, l.findIndex(x => x[0] === from)) : 0); return true;
