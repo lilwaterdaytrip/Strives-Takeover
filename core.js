@@ -65,8 +65,9 @@ window.W = (() => {
   // Original sleeve art, drawn from the song's own numbers. One small inline SVG, no images to download.
   const sleeveCache = new Map();
   const PLAIN = '<svg class="sleeve plain" viewBox="0 0 48 48" aria-hidden="true"><path d="M19 14l14-2.500v17a4 3.500 0 1 1-2.700-3.300V17L21.700 18.500v12.500A4 3.500 0 1 1 19 27.700z"/></svg>'; // original files: no cover
+  const ZIP = '<svg class="sleeve plain" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 7h17l8 8v26H12z"/><path d="M29 7v8h8z" fill="var(--ink)"/><path d="M20 8h3v3h-3zM23 11h3v3h-3zM20 14h3v3h-3zM23 17h3v3h-3zM20 20h3v3h-3zM20 25h6v9h-6z" fill="var(--bg)"/><path d="M22 29h2v3h-2z"/></svg>'; // studio sessions: a zip file
   function sleeve(s, f) { // the real cover when the comp has one (covers.js). f: the file, when it is for one version
-    if (f?.kind === 'og') return PLAIN; const real = W.cover?.(s, f); if (real) return real; const a = (!f || f.out) && official(s) || sleeve0(s); // a leak never borrows the released cover
+    if (f?.kind === 'og') return PLAIN; if (f?.kind === 'session') return ZIP; const real = W.cover?.(s, f); if (real) return real; const a = (!f || f.out) && official(s) || sleeve0(s); // a leak never borrows the released cover
     return f ? a.replace('data-c=', `data-f="${f.id}" data-c=`) : a;
   }
   // The cover it came out with (art.js). Used until the comp's own cover is read

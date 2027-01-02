@@ -1,6 +1,11 @@
 // When each leak was added to the archive, from data/leaks.json of the 999 Log site. title|era number, 0 is before the first era|date
 // Servin', MoshPit and Night Shift were dated by the owner, who also moved everything else from December 31, 2026 to January 1, 2027. An era of * means every version of that song.
+// A date of - means it is not a new leak, only a file that was fixed or moved. An era of og means the song's original file is what leaked.
 window.LEAKS = `Servin'|*|20270101
+Old Me|*|-
+Clouted|*|-
+Ha-Ha|*|-
+Ha-Ha|og|20261229
 Let's Go (with Gunbo & Mr. Goon)|0|20261213
 Only For You|0|20261213
 2MININHELL|1|20261115
