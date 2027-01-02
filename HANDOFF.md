@@ -58,6 +58,7 @@ To put it online (the owner does this, signed in to Cloudflare):
 
 ## Future ideas
 - Play an entire studio session, with its takes in the order Juice recorded them. Not started. The sessions are zips of Pro Tools and other project files, some over 1 GB, so first check whether the audio files inside carry usable recording times or take numbers, and whether they can be read without downloading the whole zip
+- A Discord bot that connects to the website and pulls its data straight from it (songs, leaks, live counts). Not started. The song facts are built in the browser today, so the site first needs addresses the bot can read them from
 
 ## Waiting on the owner
 - Make the GitHub repo private (it is public)
