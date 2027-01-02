@@ -1,0 +1,13 @@
+/* On this day */
+.day-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:16px 20px;margin-bottom:8px}.day-head .page-head{margin:0}
+.daynav{display:flex;gap:8px;padding-top:8px}
+.year{display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px 20px}
+.year-head{position:sticky;top:84px;align-self:start}.year-head h2{font-size:56px;font-weight:900;line-height:1;color:var(--red-ink)}.year-head p{color:var(--soft);font-size:14px}
+/* Every row in a year shares the page's day, so the date column says nothing. */
+.year .song-date{display:none}
+@media(max-width:700px){
+  /* Held open so the arrows stay under the thumb when a day has no summary. */
+  .day-head .page-head{min-height:70px}
+  .daynav{width:100%;padding:0}.daynav label{flex:1}.daynav label:first-of-type{flex:2}.daynav select{width:100%}
+  .year{grid-template-columns:minmax(0,1fr)}.year-head{position:static;align-self:auto;display:flex;justify-content:space-between;align-items:baseline}.year-head h2{font-size:44px}
+}

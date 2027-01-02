@@ -30,7 +30,29 @@ export function fmtDate(d) {
   return new Date(y, m - 1, day || 1).toLocaleDateString('en-US', day ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'long', year: 'numeric' });
 }
 
-export const pill = s => h('span', { class: `pill ${s}` }, STATUS[s] || s);
+export const pill = s => h('span', { class: `pill ${s}` }, h('span', null, STATUS[s] || s));
+
+/* Line icons from Lucide (ISC licence, lucide.dev), 24px grid. */
+const ICONS = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
+  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  songs: 'M21 15V6M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM12 12H3M16 6H3M12 18H3',
+  eras: 'M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  albums: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 12a6 6 0 0 1 6-6',
+  people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  money: 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  game: 'M6 12h4M8 10v4M15 13h.01M18 11h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 16a3 3 0 0 0 5 2l2-2h6l2 2a3 3 0 0 0 5-2l-.7-7.4a4 4 0 0 0-4-3.6z',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z',
+  left: 'm15 18-6-6 6-6', right: 'm9 18 6-6-6-6',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4',
+  moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'
+};
+export const icon = name => h('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
+/** Quiet "see all" link for the right side of a card heading. */
+export const more = (href, label) => h('a', { class: 'more', href }, label, icon('right'));
 
 export function cover(src, size = 48, alt = '') {
   const box = h('span', { class: 'cover', style: { '--s': size + 'px' } });
@@ -48,8 +70,8 @@ export const saved = {
   toggle(id) { const s = read(); s.has(id) ? s.delete(id) : s.add(id); try { localStorage.setItem('saved', JSON.stringify([...s])); } catch {} return s.has(id); }
 };
 export function saveButton(song) {
-  const b = h('button', { class: 'save', type: 'button' });
-  const paint = on => { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Saved' : 'Save'; b.setAttribute('aria-label', `${on ? 'Remove' : 'Save'} ${song.title}`); };
+  const b = h('button', { class: 'save', type: 'button' }, icon('heart'));
+  const paint = on => { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Save ${song.title}`); };
   paint(saved.has(song.id));
   b.addEventListener('click', e => { e.preventDefault(); paint(saved.toggle(song.id)); });
   return b;
@@ -60,13 +82,13 @@ export function songRow(s, { date, note, lead } = {}) {
   const d = date ? s.dates?.[date] : (s.dates?.recorded || s.dates?.released || s.dates?.surfaced);
   return h('li', { class: 'song' },
     lead != null && h('span', { class: 'lead' }, lead),
-    cover(s.cover, 48),
+    cover(s.cover, 44),
     h('div', { class: 'song-main' },
       h('a', { class: 'song-title', href: `#/song/${encodeURIComponent(s.id)}` }, s.title),
       h('span', { class: 'sub' }, note ?? [ERAS[s.era], s.versionLabel].filter(Boolean).join(', '))),
+    pill(s.status),
     h('span', { class: 'song-date' }, fmtDate(d)),
     h('span', { class: 'song-len' }, s.duration?.text || ''),
-    pill(s.status),
     saveButton(s));
 }
 export const songList = (songs, opts = {}) => h('ul', { class: 'songs' }, songs.map((s, i) => songRow(s, typeof opts === 'function' ? opts(s, i) : opts)));

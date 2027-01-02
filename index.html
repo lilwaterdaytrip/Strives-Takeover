@@ -19,17 +19,25 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="#/" id="brand">999 Log</a>
+<div class="wall" id="wall" aria-hidden="true"></div>
+<aside class="side" id="side" popover aria-label="Site">
+  <a class="brand" href="#/"><img src="icon.svg" alt="" width="28" height="28"><span data-brand>999 Log</span></a>
   <nav class="nav" id="nav" aria-label="Main"></nav>
-  <form class="find" id="find" role="search">
-    <label class="sr" for="q">Search songs</label>
-    <input id="q" type="search" placeholder="Search songs" autocomplete="off">
-  </form>
-  <button class="btn quiet" id="theme" type="button">Dark</button>
-</header>
-<main id="main" tabindex="-1"></main>
-<footer class="foot" id="foot"></footer>
+</aside>
+<div class="stage">
+  <header class="top">
+    <a class="brand" href="#/"><img src="icon.svg" alt="" width="28" height="28"><span class="sr" data-brand>999 Log</span></a>
+    <span class="here" id="here"></span>
+    <form class="find" id="find" role="search">
+      <label class="sr" for="q">Search songs</label>
+      <input id="q" type="search" placeholder="Search songs" autocomplete="off">
+    </form>
+    <button class="btn quiet square" id="theme" type="button"></button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<nav class="tabs" id="tabs" aria-label="Quick links"></nav>
 <noscript><p style="padding:2rem">This site needs JavaScript turned on to load the song list.</p></noscript>
 </body>
 </html>
