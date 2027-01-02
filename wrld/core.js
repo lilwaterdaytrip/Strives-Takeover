@@ -89,8 +89,8 @@ window.W = (() => {
   // Hearts: saved songs, newest first, kept on this device
   let kept = store.get('saved', []);
   const heart = s => `<button type="button" class="save" data-save="${s.id}" aria-pressed="${kept.includes(s.id)}" aria-label="Save ${esc(s.title)}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.500A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.500c0 2.3 1.5 4 3 5.500l7 7z"/></svg></button>`;
-  document.addEventListener('click', ev => { const b = ev.target.closest('[data-save]'); if (!b) return; const id = b.dataset.save, on = !kept.includes(id); kept = on ? [id, ...kept] : kept.filter(x => x !== id); store.set('saved', kept);
-    for (const x of document.querySelectorAll('[data-save]')) if (x.dataset.save === id) x.setAttribute('aria-pressed', on); });
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-save]'); if (!b) return; const id = b.dataset.save; keep(kept.includes(id) ? kept.filter(x => x !== id) : [id, ...kept], id, b); });
+  function keep(list, id, from) { const was = kept, on = list.includes(id); kept = list; store.set('saved', kept); for (const x of document.querySelectorAll('[data-save]')) if (x.dataset.save === id) x.setAttribute('aria-pressed', on); dispatchEvent(new CustomEvent('kept', {detail:{id, on, was, from}})); }
 
   const versions = s => (s.files || []).filter(f => f.kind === 'song').length;
   const under = s => { const n = versions(s); return n ? `${esc(era(s.era).name)}, ${n} version${n > 1 ? 's' : ''}` : 'Producer unknown'; };
@@ -98,7 +98,7 @@ window.W = (() => {
 
   const pages = {}; let cleanup, root;
   const page = (name, def) => { pages[name] = def; };
-  function route() {
+  function route(y = 0) { // y: where to scroll to, when going back
     let h = decodeURIComponent(location.hash.slice(1)) || 'home', name = h, arg = '';
     if (!pages[name]) { const i = h.indexOf('-'); name = h.slice(0,i); arg = h.slice(i+1); }
     if (!pages[name]) { name = 'home'; arg = ''; }
@@ -111,9 +111,9 @@ window.W = (() => {
     document.title = t ? `${t} | ${SITE}` : SITE;
     const top = ({song:'songs',album:'albums',era:'eras',person:'people',play:'games'})[name] || name;
     document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#'+top ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
-    scrollTo(0,0);
+    scrollTo(0, y); dispatchEvent(new Event('settled')); // long lists draw the rows for that spot right away
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,colors,heart,saved:() => kept,row,versions,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,colors,heart,keep,saved:() => kept,row,versions,page,route,go,MON};
 })();
 W.index(W.songs);

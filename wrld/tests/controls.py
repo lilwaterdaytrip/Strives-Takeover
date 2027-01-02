@@ -82,8 +82,8 @@ def local(br):
     pg.wait_for_timeout(400);pg.click('.f-open');pg.wait_for_selector('.f-row .f-hit');ok('picked folder lists songs',sorted(pg.evaluate(ROWS))==['Lucid Dreams','Robbery']);row(pg,'Robbery');playing(pg);ok('plays from the picked folder',now(pg)=='Robbery')
     pg.reload();pg.wait_for_selector('.f-row .f-hit',timeout=5000);row(pg,'Lucid');playing(pg);ok('folder remembered after reopening',now(pg)=='Lucid Dreams')
     pg.evaluate("location.hash='song-lucid-dreams'");pg.wait_for_timeout(500);ok('song page knows the file',pg.evaluate("W.files.has(W.all?.find(s=>s.id=='lucid-dreams')||W.songs.find(s=>s.id=='lucid-dreams'))"))
-def link(br,w=1280,h=860): # connected, with the page left on Songs
-    pg=page(br,w,h);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300);return pg
+def link(br,w=1280,h=860,**k): # connected, with the page left on Songs
+    pg=page(br,w,h,**k);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function("W.comp.connected&&location.hash==='#songs'&&document.querySelector('#s-list .row')");pg.wait_for_timeout(150);return pg
 def go(pg,r):pg.evaluate('r=>{location.hash=r}',r);pg.wait_for_timeout(300)
 def pages(br):
     pg=link(br);R='''[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,d.querySelector('b,h2').textContent])''';want=pg.evaluate("parseFloat(document.querySelector('#s-list').style.height)/64");seen={}
@@ -114,7 +114,7 @@ def games(br,sizes=((1280,860),)):
         for t in T[:2]:pg.fill('#g-q',t);pg.wait_for_selector('.g-opt');pg.keyboard.press('Enter');pg.wait_for_timeout(200)
         n=pg.locator('.g-guess').count();ok(f'{w} daily takes guesses',n==2);c=pg.evaluate("[...document.querySelectorAll('.g-guess:first-child .g-clue')].map(e=>e.innerText.replace(/\\n/g,' '))");ok('clues are all known',len(c)==5 and not any('undefined' in x or 'NaN' in x for x in c),c);pg.screenshot(path=OUT+f'g-daily-{w}.png')
         d=pg.evaluate("JSON.parse(localStorage['wrld.daily']).answer");pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(500);ok('daily survives a reload',pg.locator('.g-guess').count()==2)
-        pg.evaluate("i=>{const q=document.querySelector('#g-q');q.focus();q.value=W.byId.get(i).short;q.dispatchEvent(new Event('input'))}",d);pg.wait_for_timeout(100);i=pg.evaluate("i=>[...document.querySelectorAll('.g-opt')].findIndex(o=>o.textContent.startsWith(W.byId.get(i).title))",d);pg.locator('.g-opt').nth(i).click();pg.wait_for_timeout(200);ok('right answer wins','Got it in 3' in pg.inner_text('.g-end'),pg.inner_text('.g-end p'));pg.click('[data-do=hear]');playing(pg);ok('answer plays',True)
+        pg.evaluate("i=>{const q=document.querySelector('#g-q');q.focus();q.value=W.byId.get(i).short;q.dispatchEvent(new Event('input'))}",d);pg.wait_for_timeout(100);i=pg.evaluate("i=>[...document.querySelectorAll('.g-opt')].findIndex(o=>o.textContent.startsWith(W.byId.get(i).title))",d);pg.locator('.g-opt').nth(i).click();pg.wait_for_timeout(200);ok('right answer wins','Got it in 3' in pg.inner_text('.g-end'),pg.inner_text('.g-end p'));ok('the win fills the screen',pg.locator('.win').count()==1);pg.keyboard.press('Escape');pg.wait_for_selector('.win',state='detached',timeout=2500);pg.click('[data-do=hear]');playing(pg);ok('answer plays',True)
         go(pg,'play-higher');seen=set();good=True
         for _ in range(40):
             seen.add(pg.inner_text('.g-side small >> nth=0'));pg.locator('.g-pair button').first.click();v=pg.inner_text('.g-verdict');good&=v.startswith(('Right','Wrong')) and not any(b in pg.inner_text('.g-duel') for b in('undefined','NaN','?'));pg.locator('.g-pair button').first.click()
@@ -225,6 +225,35 @@ def artspeed(br): # every song has a cover, 200 different ones; run alone, with 
         for rate,lim in((1,17),(4,34)):
             c.send('Emulation.setCPUThrottlingRate',{'rate':rate});pg.evaluate('scrollTo(0,0)');pg.wait_for_timeout(500);q=pg.evaluate(JS,240);n=pg.evaluate("document.querySelectorAll('img.sleeve').length");ok(f'{r} with covers, cpu {rate}x slower',q['p95']<lim and q['long']<=(rate>1)*2 and n>10,[q,n])
     print('ms at 4x',{r:pg.evaluate("r=>{location.hash=r;const t=performance.now();W.route();document.body.offsetHeight;return Math.round(performance.now()-t)}",r) for r in('home','songs','era-goodbye','play-blind')});go(pg,'home');pg.wait_for_timeout(500);pg.screenshot(path=OUT+'v-home.png')
+def feel(br): # every tap answers, pages move, hearts, swiping back, reduced motion
+    pg=link(br);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
+    pg.evaluate("window.seen=[];new MutationObserver(l=>l.forEach(m=>m.attributeName&&seen.push(document.documentElement.dataset.vt||'-'))).observe(document.documentElement,{attributes:true,attributeFilter:['data-vt']});window.pings=0;window.flew=0;new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>{if(n.className==='ping')pings++;if(n.className==='fly')flew++}))).observe(document.body,{childList:true})")
+    for _ in range(10):pg.click('#theme',delay=0)
+    pg.wait_for_timeout(700);ok('ten quick taps leave nothing behind',pg.locator('.ping,.fly').count()==0);pg.click('#s-play');pg.wait_for_timeout(120);ok('a button sends out a ring',pg.evaluate('pings')>0,pg.evaluate('pings'))
+    pg.evaluate('scrollTo(0,6400)');pg.wait_for_timeout(200);t=pg.evaluate("(()=>{const e=document.elementFromPoint(300,420).closest('.row');return e.hash})()");pg.mouse.click(300,420);pg.wait_for_function('h=>location.hash===h',arg=t);pg.wait_for_timeout(600);ok('a song page grows out of its row',pg.evaluate('seen')==['open','-'] and pg.evaluate('scrollY')==0,pg.evaluate('seen'))
+    pg.evaluate("seen.length=0;window.rowsAt=null;addEventListener('settled',()=>queueMicrotask(()=>{rowsAt="+ROWS_+"}),{once:true});history.back()");pg.wait_for_timeout(600);ok('back folds it up, at the same place in the list',pg.evaluate('seen')==['back','-'] and abs(pg.evaluate('scrollY')-6400)<2,[pg.evaluate('seen'),pg.evaluate('scrollY')]);ok('and the rows are there from the first frame',pg.evaluate('rowsAt')>8,pg.evaluate('rowsAt'))
+    pg.evaluate('seen.length=0');pg.click('nav a[href="#eras"]');pg.wait_for_timeout(450);ok('tabs slide',pg.evaluate('seen')==['tab','-'] and 'Eleven' in pg.inner_text('#page'),pg.evaluate('seen'))
+    for h in('songs','albums','people','games','saved','home'):pg.click(f'nav a[href="#{h}"]')
+    pg.wait_for_timeout(700);ok('hurrying through tabs lands on the last',pg.locator('#t-title').count()==1 and not pg.evaluate(VT))
+    pg.click('#t-save .save');pg.wait_for_timeout(1400);ok('the cover flies to Saved and counts it',pg.evaluate('flew')==1 and pg.inner_text('#saved-n')=='1' and pg.locator('.fly').count()==0,[pg.evaluate('flew'),pg.inner_text('#saved-n')])
+    pg.click('nav a[href="#songs"]');pg.wait_for_timeout(400);pg.locator('#s-list .save').nth(3).click();pg.wait_for_timeout(1300);k=pg.evaluate('W.saved()');ok('two saved',pg.inner_text('#saved-n')=='2');pg.locator('#s-list .save').nth(3).click();pg.wait_for_timeout(900);a=pg.evaluate('W.saved().length');pg.click('.toast button');pg.wait_for_timeout(900);ok('Undo puts it back',a==1 and pg.evaluate('W.saved()')==k and pg.inner_text('#saved-n')=='2' and pg.locator('.toast').count()==0,a)
+    tp=link(br,390,844,has_touch=True);c=tp.context.new_cdp_session(tp);tp.evaluate("window.keys=0;window.scrolls=0;addEventListener('scroll',()=>scrolls++)")
+    def drag(x0,y0,x1,y1,n=12,ms=16):
+        c.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x0,'y':y0}]})
+        for i in range(1,n+1):c.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x0+(x1-x0)*i/n,'y':y0+(y1-y0)*i/n}]});tp.wait_for_timeout(ms)
+        c.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});tp.wait_for_timeout(700)
+    tp.locator('#s-list .row').nth(1).tap();tp.wait_for_timeout(700);h=tp.evaluate('location.hash');tp.evaluate('scrollTo(0,0)');y=tp.locator('dl').bounding_box()['y']+10
+    drag(100,y,180,y,8,60);ok('a short slow swipe springs home',tp.evaluate('location.hash')==h and not tp.evaluate("document.querySelector('#page').style.transform"),h)
+    drag(200,y,205,y-250);ok('up and down still scrolls',tp.evaluate('scrollY')>100 and tp.evaluate('location.hash')==h,tp.evaluate('scrollY'));tp.evaluate('scrollTo(0,0)');tp.wait_for_timeout(200)
+    drag(80,y,330,y+10);ok('a long swipe goes back',h.startswith('#song-') and tp.evaluate('location.hash')=='#songs' and not tp.evaluate("document.querySelector('#page').style.transform"),tp.evaluate('location.hash'))
+    drag(80,500,330,505);ok('nothing to go back to, nothing moves',tp.evaluate('location.hash')=='#songs')
+    q=link(br,reduced_motion='reduce');q.evaluate("window.extra=0;new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>extra+=/ping|fly/.test(n.className)))).observe(document.body,{childList:true})");q.locator('#s-list .save').nth(1).click();q.locator('#s-list .row').nth(1).click();q.wait_for_timeout(200);ok('reduced motion: same results, no movement',q.evaluate('extra')==0 and q.inner_text('#saved-n')=='1' and '#song-' in q.evaluate('location.hash') and not q.evaluate(VT) and q.evaluate("document.getAnimations().length")==0,q.evaluate("document.getAnimations().length"))
+def feelspeed(br): # frames while pages move. Run alone
+    pg=link(br);c=pg.context.new_cdp_session(pg)
+    for rate in(1,4):
+        c.send('Emulation.setCPUThrottlingRate',{'rate':rate})
+        for name,js in(('open',"document.querySelector('#s-list .row').click()"),('back','history.back()'),('tab to eras',"document.querySelector('nav a[href=\"#eras\"]').click()"),('open a big era',"document.querySelector('.eras a:nth-child(7)').click()"),('back','history.back()'),('tab to songs',"document.querySelector('nav a[href=\"#songs\"]').click()")):
+            q=pg.evaluate("js=>new Promise(d=>{const t0=performance.now(),T=[];let l=t0,first=0;addEventListener('settled',()=>{first=performance.now()-t0},{once:true});eval(js);requestAnimationFrame(function f(t){T.push(t-l);l=t;t-t0<750?requestAnimationFrame(f):d({newpage:Math.round(first),worst:Math.round(Math.max(...T)),over20:T.filter(x=>x>20).length,frames:T.length})})})",js);pg.wait_for_timeout(150);ok(f'{rate}x {name}',q['newpage']>0 and q['worst']<(60 if rate==1 else 400),q)
 def look(br): # the flag look: themes, home band, newest leaks, albums, saved songs
     pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
     a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
@@ -279,7 +308,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','games','gamesphone','lengths','covers','stream','streamwav','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','look','feel','games','gamesphone','lengths','covers','stream','streamwav','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

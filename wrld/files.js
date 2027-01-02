@@ -615,7 +615,7 @@
       entries.length ? useEntries(entries) : useFiles(loose);
     };
     const size = () => { root.style.setProperty('--f-top', (getComputedStyle(document.querySelector('header')).position === 'sticky' ? document.querySelector('header').offsetHeight : 0) + 'px'); ask(); };
-    addEventListener('scroll', ask, {passive:true}); addEventListener('resize', size, {passive:true});
+    addEventListener('scroll', ask, {passive:true}); addEventListener('resize', size, {passive:true}); addEventListener('settled', rows);
     document.addEventListener('dragover', over); document.addEventListener('drop', drop);
     let hoping = false; // he connected before, so wait a moment for it instead of flashing the connect button
     function source(jump) {
@@ -627,7 +627,7 @@
     ui = {draw, status, source, rows:ask, rematched() { for (const r of pool) r.t = null; ask(); }}; size(); source(); openB.hidden = !L.tracks.length || openB.hidden;
     boot().then(() => { if (!alive) return; ready = true; draw(); if (dir && granted && !checked) { checked = true; scanDir(dir); } });
     const own = ui;
-    return () => { alive = false; if (ui === own) ui = null; cancelAnimationFrame(frame); cancelAnimationFrame(typing); removeEventListener('scroll', ask); removeEventListener('resize', size); document.removeEventListener('dragover', over); document.removeEventListener('drop', drop); root.style.removeProperty('--f-top'); };
+    return () => { alive = false; if (ui === own) ui = null; cancelAnimationFrame(frame); cancelAnimationFrame(typing); removeEventListener('scroll', ask); removeEventListener('settled', rows); removeEventListener('resize', size); document.removeEventListener('dragover', over); document.removeEventListener('drop', drop); root.style.removeProperty('--f-top'); };
   }
 
   W.page('files', {title:'My files', render});

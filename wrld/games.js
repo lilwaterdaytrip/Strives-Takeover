@@ -115,7 +115,7 @@
     function status() {
       const done = over(); $('.g-ask').hidden = done; end.hidden = !done;
       $('label').textContent = `Guess ${guesses.length + 1} of ${MAX}`; $('.g-count').innerHTML = pips(guesses.length, won());
-      if (practice) { $('.g-foot [data-do=new]').hidden = done; $('.g-run').textContent = tallyText(); }
+      if (practice) { $('.g-foot [data-do=new]').hidden = done; Feel.roll($('.g-run'), tallyText()); }
       if (!done) { end.textContent = ''; return; }
       end.innerHTML = `${sleeve(answer)}<div><h2>${won() ? `Got it in ${guesses.length}` : 'Out of guesses'}</h2><p>It was <b>${songLink(answer)}</b>, ${answer.rec ? `recorded ${W.date(answer.rec)}` : `from ${esc(era(answer.recEra).name)}`}. ${answer.est ? 'About ' : ''}${time(answer.len)} long${answer.bpm ? `, ${answer.bpm} BPM` : ''}${answer.prod.length ? `, produced by ${esc(answer.prod.join(', '))}` : ''}.${mode === 'facts' ? ` Recorded at ${esc(answer.studios.join(' and '))} with ${esc(answer.eng.join(', '))}.` : ''}</p>
         ${practice ? '' : `<p>${streakText(today)}. A new song arrives at midnight.</p>`}
@@ -133,7 +133,7 @@
       say.textContent = over() ? '' : `${s.short}: ${clues(s, answer, mode).map(c => `${c[0].toLowerCase()} ${c[2].toLowerCase()}`).join(', ')}.`;
       status();
       if (over()) { (practice ? end.querySelector('[data-do=new]') : end).focus({preventScroll:true}); // in Unlimited, Enter goes straight to the next song
-        scrollTo(0, 0); } else if (!mouse.matches) q.blur(); // put the phone keyboard away so the clues show
+        scrollTo(0, 0); if (won() && !practice) { const n = streak(today).now; Feel.win({title:'You got it', big:String(guesses.length), unit:guesses.length === 1 ? 'guess' : 'guesses', sub:n > 1 ? `${n} days in a row` : answer.short, from:end.querySelector('.sleeve')}); } } else if (!mouse.matches) q.blur(); // put the phone keyboard away so the clues show
     }
     function fresh() { if (guesses.length && !over()) count(false); answer = draw(songs); guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
 
@@ -171,7 +171,7 @@
       `<h2 class="g-prompt" tabindex="-1"></h2><div class="g-duel"><div class="g-side"></div><div class="g-side"></div></div><p class="g-verdict" role="status"></p><div class="g-pair"></div>`);
     const $ = s => box.querySelector(s), [left, right] = box.querySelectorAll('.g-side'), pair = $('.g-pair'), verdict = $('.g-verdict');
     const side = (s, v) => `${sleeve(s)}<div><h3>${esc(s.short)}</h3><small>${f.name}</small><p class="g-val">${v}</p></div>`;
-    const score = () => { $('.g-run').textContent = `Run ${run}, best ${best}`; };
+    const score = () => { Feel.roll($('.g-run'), `Run ${run}, best ${best}`); };
     function round(next) {
       let fits = []; a = next;
       for (let t = 0; t < 50 && !fits.length; t++) { // some facts aren't known for some songs, so look for a pair that has one

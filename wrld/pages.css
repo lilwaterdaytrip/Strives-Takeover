@@ -8,7 +8,8 @@
 .key{font-size:15px;color:var(--soft);margin-top:10px;max-width:none}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,64px);margin-top:clamp(40px,6vw,72px)}
 .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:2px 28px;margin-inline:-8px}
-section>.cols{margin-top:12px}
+section>.cols{margin-top:12px}section>.cols+.cols{margin-top:2px}
+.block{--n:1;content-visibility:auto;contain-intrinsic-size:auto none auto calc(var(--k)/var(--n)*66px)}.block .row{content-visibility:visible}@media(min-width:840px){.block{--n:2}}@media(min-width:1276px){.block{--n:3}}
 .eras{margin:28px calc(var(--gut)*-1) 0}
 .eras a{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.2fr) auto;gap:4px 32px;align-items:center;padding:20px var(--gut);text-decoration:none}
 .eras h2{font-size:clamp(30px,3.4vw,46px)}.eras span{grid-column:2;grid-row:2;font-size:15px}.eras b{grid-column:3;grid-row:1/3;font-size:18px}.eras h2{grid-row:1/3}

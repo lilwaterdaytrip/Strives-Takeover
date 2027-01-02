@@ -111,8 +111,8 @@
     W.onlens?.add(run);
     const sc = () => { if (!raf) raf = requestAnimationFrame(view); };
     $('s-q').oninput = e => { sf.q = e.target.value; run(); }; [['s-st','st'],['s-era','era'],['s-by','by'],['s-kind','kind']].filter(([i]) => $(i)).forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
-    addEventListener('scroll', sc, {passive:true}); addEventListener('resize', sc); run();
-    return () => { W.onlens?.delete(run); removeEventListener('scroll', sc); removeEventListener('resize', sc); cancelAnimationFrame(raf); };
+    addEventListener('scroll', sc, {passive:true}); addEventListener('resize', sc); addEventListener('settled', view); run();
+    return () => { W.onlens?.delete(run); removeEventListener('scroll', sc); removeEventListener('resize', sc); removeEventListener('settled', view); cancelAnimationFrame(raf); };
   };
   W.page('songs', {grows:true, title:'Songs', render:listPage(false)}); W.page('leaks', {grows:true, title:'Leaks', render:listPage(true)});
 
@@ -139,6 +139,9 @@
     const b = root.querySelector('#v-play'); if (b) b.onclick = () => playSongs(l);
   }});
 
+  // A long list in blocks of 24, so the browser only lays out the blocks near the screen
+  const blocks = rows => { let h = ''; for (let i = 0; i < rows.length; i += 24) h += `<div class="cols block" style="--k:${Math.min(24, rows.length-i)}">${rows.slice(i, i+24).join('')}</div>`; return h; };
+
   // ---- Eras ----
   const inEra = e => W.all.filter(s => s.era === e.code);
   const span = e => `${date(e.from)} to ${e.to ? date(e.to) : 'now'}`;
@@ -150,7 +153,7 @@
     const e = find(a), i = W.eras.indexOf(e); const g = new Map(), list = stockOf('song').filter(x => x.era === e.code);
     for (const x of list) { const pn = !x.out ? NONE : x.s?.project?.name ? x.s.project : {name:'Released'}, k = pn.name; if (!g.has(k)) g.set(k, [pn, []]); g.get(k)[1].push(x); } // files are already A to Z
     const link = (x, t) => x ? `<a class="btn alt" href="#era-${x.slug}">${t}: ${esc(x.name)}</a>` : '';
-    root.innerHTML = `<div class="stack"><div class="band" style="${W.colors(e)}"><div class="top"><p class="kicker">Era</p><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p>${full() && g.size ? '<div class="acts"><button class="btn" type="button" id="e-play">Play this era</button></div>' : ''}</div></div>${[...g.values()].sort((a, b) => (a[0] === NONE)-(b[0] === NONE)).map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}<div class="cols">${l.map(x => fileRow(x, (x.f?.est ? 'About ' : '') + time(lenOf(x)))).join('')}</div></section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
+    root.innerHTML = `<div class="stack"><div class="band" style="${W.colors(e)}"><div class="top"><p class="kicker">Era</p><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p>${full() && g.size ? '<div class="acts"><button class="btn" type="button" id="e-play">Play this era</button></div>' : ''}</div></div>${[...g.values()].sort((a, b) => (a[0] === NONE)-(b[0] === NONE)).map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}${blocks(l.map(x => fileRow(x, (x.f?.est ? 'About ' : '') + time(lenOf(x)))))}</section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
     const eb = root.querySelector('#e-play'); if (eb) eb.onclick = () => playFiles(list);
   }});
 
@@ -196,7 +199,7 @@
       <form id="c-form"><label for="c-link">${on ? 'Use a different link' : 'Filen folder link'}</label><div class="acts"><input class="field" id="c-link" type="password" autocomplete="off" placeholder="https://app.filen.io/#/f/..."><button class="btn" type="submit">Connect</button></div><p id="c-msg" role="status"></p></form>
       <p>The link is saved on this device only. Files go from Filen straight to your browser.</p>${on ? '<div class="acts"><a class="btn" href="#songs">See the songs</a><button class="btn alt" type="button" id="c-off">Remove from this device</button></div>' : ''}${on ? missing() : ''}</div>`;
     root.querySelector('#c-off')?.addEventListener('click', C.forget);
-    root.querySelector('#c-form').onsubmit = async ev => { ev.preventDefault(); const b = ev.target.querySelector('button'), m = root.querySelector('#c-msg'); b.disabled = true; try { await C.connect(root.querySelector('#c-link').value); W.go('songs'); } catch (e) { m.textContent = e.message; b.disabled = false; } };
+    root.querySelector('#c-form').onsubmit = async ev => { ev.preventDefault(); const b = ev.target.querySelector('button'), m = root.querySelector('#c-msg'); b.disabled = true; m.insertAdjacentHTML('afterend', Feel.LOOK); try { await C.connect(root.querySelector('#c-link').value); await Feel.lookDone(); if (W.now === 'connect') W.go('songs'); } catch (e) { root.querySelector('.look')?.remove(); m.textContent = e.message; b.disabled = false; } };
   }});
 
   // ---- Song ----
