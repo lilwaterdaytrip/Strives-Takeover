@@ -49,13 +49,21 @@
     asked.set(++count, [ok, no]); worker.postMessage({n:count, blob});
   });
 
-  const mp3 = s => s.files?.length ? C.lenFile(s) || null : null;
-  const keyOf = s => { const f = mp3(s); return f ? of[f.id] : 0; };
-  const img = (s, url) => `<img class="sleeve" src="${url}" alt="" decoding="sync" draggable="false" data-c="${s.id}">`;
-  W.cover = s => { ask(); const k = C.connected && keyOf(s); return k && small.has(k) ? img(s, small.get(k)) : ''; };
+  // Every version has its own cover. f is the file a row stands for; without one it is the song as a whole:
+  // its released version, or else its newest one from the era he recorded it in. Posthumous versions come last.
+  // A file with no picture borrows from another version of the song, but a leak never borrows from the released one, or the other way round.
+  const isMp3 = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), late = f => f.era === 'POST';
+  const mp3 = s => { const l = (s?.files || []).filter(isMp3); if (l.length < 2) return l[0] || null; const b = C.lenFile(s); if (b?.out) return b;
+    return l.sort((a, b) => (b.era === s.recEra) - (a.era === s.recEra) || late(a) - late(b) || (b.ver||'').localeCompare(a.ver||'', 'en', {numeric:true}))[0]; };
+  const kin = (s, f) => (s?.files || []).filter(x => x !== f && isMp3(x) && !x.out === !f.out).sort((a, b) => (b.era === f.era) - (a.era === f.era) || late(a) - late(b));
+  const fileFor = (s, f) => isMp3(f) ? f : f?.kind === 'song' ? kin(s, f)[0] || null : mp3(s);
+  const keyOf = (s, f) => { const p = fileFor(s, f); if (!p) return 0; if (of[p.id] !== 0) return of[p.id]; for (const x of kin(s, p)) if (of[x.id]) return of[x.id]; return 0; };
+  let ids = null, idsFor = null; const fileOf = id => { if (!id) return undefined; if (idsFor !== C.files) { idsFor = C.files; ids = new Map(C.files.map(f => [f.id, f])); } return ids.get(id); };
+  const img = (s, f, url) => `<img class="sleeve" src="${url}" alt="" decoding="sync" draggable="false" data-c="${s.id}"${f ? ` data-f="${f.id}"` : ''}>`;
+  W.cover = (s, f) => { ask(); const k = C.connected && keyOf(s, f); return k && small.has(k) ? img(s, f, small.get(k)) : ''; };
 
-  async function find(s) { // -> cover key or 0
-    const f = mp3(s); if (!f) return 0; if (of[f.id] !== undefined) return of[f.id];
+  async function find(f) { // an mp3 -> cover key or 0
+    if (!f) return 0; if (of[f.id] !== undefined) return of[f.id];
     const pic = await locate(f), pal = pic ? null : beside(f); if (!pic && !pal) { dirty = true; return of[f.id] = 0; }
     let key = pal ? 'file-'+pal.id : '';
     if (pic) { let h = 2166136261; for (const x of await read(f, pic.at, Math.min(1500, pic.n))) h = Math.imul(h ^ x, 16777619) >>> 0; key = pic.n+'-'+h.toString(36); } // same size and same opening bytes: same picture
@@ -77,15 +85,15 @@
   addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(pump, 140); }, {passive:true});
   const onScreen = () => { const list = []; for (const e of document.querySelectorAll('.sleeve[data-c]')) { const r = e.getBoundingClientRect(); if (r.width && r.bottom > -200 && r.top < innerHeight+300) list.push([e, r.width]); } return list; };
   function pump() {
-    timer = 0; if (!C.connected || document.hidden) return; const seen = onScreen().map(([e, w]) => [e, w, W.byId.get(e.dataset.c)]).filter(x => x[2]);
-    for (const [e, w, s] of seen) {
-      const k = keyOf(s);
+    timer = 0; if (!C.connected || document.hidden) return; const seen = onScreen().map(([e, w]) => [e, w, W.byId.get(e.dataset.c) || {id:e.dataset.c}, fileOf(e.dataset.f)]);
+    for (const [e, w, s, file] of seen) {
+      const k = keyOf(s, file), p = fileFor(s, file);
       if (k && small.has(k)) {
-        if (e.tagName !== 'IMG') { e.outerHTML = img(s, small.get(k)); if (w > 130) ask(); }
+        if (e.tagName !== 'IMG') { e.outerHTML = img(s, file, small.get(k)); if (w > 130) ask(); }
         else if (w > 130 && e.dataset.big !== k) { e.dataset.big = k; large(k).then(u => { if (!u || !e.isConnected) return; const p = new Image(); p.src = u; p.decode().then(() => { e.src = u; }, () => {}); }); }
-      } else if (k !== 0 && running < 4 && !busy.has(s.id) && (tries.get(s.id) || 0) < 3) {
-        running++; busy.add(s.id);
-        find(s).catch(() => { tries.set(s.id, (tries.get(s.id) || 0) + 1); }).finally(() => { running--; busy.delete(s.id); ask(); if (!running) setTimeout(keep, 400); });
+      } else if (k !== 0 && p && running < 4 && !busy.has(p.id) && (tries.get(p.id) || 0) < 3) {
+        running++; busy.add(p.id);
+        find(p).catch(() => { tries.set(p.id, (tries.get(p.id) || 0) + 1); }).finally(() => { running--; busy.delete(p.id); ask(); if (!running) setTimeout(keep, 400); });
       }
     }
   }
@@ -100,13 +108,13 @@
   };
   let pass = 0;
   C.allCovers = async () => { // the one-time fetch of every cover. Stops for a song that is loading, and picks up where it left off next visit
-    const run = ++pass, todo = W.all.filter(s => keyOf(s) === undefined), total = todo.length; if (!total) return; navigator.storage?.persist?.().catch(() => {});
+    const run = ++pass, todo = [...new Set([...W.all.map(mp3), ...C.files.filter(isMp3)])].filter(f => f && of[f.id] === undefined), total = todo.length; if (!total) return; navigator.storage?.persist?.().catch(() => {});
     let n = 0, bad = 0, pct = -1;
     await Promise.all(Array.from({length:4}, async () => { while (n < total && run === pass && bad < 12) {
       while (W.songLoading?.() && run === pass) await new Promise(r => setTimeout(r, 400));
-      const s = todo[n++]; if (!s) break; try { await find(s); bad = 0; } catch { bad++; }
+      const f = todo[n++]; if (!f) break; try { await find(f); bad = 0; } catch { bad++; }
       const p = Math.floor(n/total*100); if (p !== pct && run === pass) { pct = p; C.say(`Saving covers, ${p}%. This only happens once.`); ask(); } if (n % 25 === 0) store(); } }));
     if (run === pass) { C.say(''); store(); ask(); }
   };
-  W.coverArt = async s => { const k = keyOf(s) ?? await find(s).catch(() => 0); return k ? await large(k) : ''; }; // for the system's media controls
+  W.coverArt = async (s, f) => { if (keyOf(s, f) === undefined) await find(fileFor(s, f)).catch(() => 0); const k = keyOf(s, f); return k ? await large(k) : ''; }; // for the system's media controls
 })();

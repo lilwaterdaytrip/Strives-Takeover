@@ -187,6 +187,8 @@ def covers(br,url=None): # pictures inside mp3s: each tag version, big ones acro
     R,G,B,Y,M_=(200,20,20),(20,170,40),(20,40,200),(230,200,20),(190,30,190);lyr=b'x'*9000;same=pic(G)
     cases={'Art Three':(tag(3,pic(R)),R),'Art Four':(tag(4,same),G),'Art Shared':(tag(3,same,b'TIT2'+be(20)+b'\0\0'+b'\0'+b'a'*19),G),'Art Two':(tag(2,pic(B)),B),'Art Large':(tag(3,pic(Y,2600,noise=True),enc=1),Y),'Art After Lyrics':(tag(3,pic(M_),b'USLT'+be(len(lyr))+b'\0\0'+lyr),M_),'Art Unsync':(tag(3,pic((10,150,150)),un=True),(10,150,150)),'Art None':(b'ID3\x03\0\0'+ss(30)+b'TIT2'+be(20)+b'\0\0'+b'\0'+b'a'*19+bytes(1100),None),'Art Broken':(tag(3,b'\xff\xd8nonsense'*50),None),'Art Beside':(bytes([255,0xFB,0xE0,0])+bytes(3000),(90,90,90))};data={}
     def add(p,n,b):f(p,n,max(len(b),9_000_000));files[-1]['chunks']=1+(len(b)>>20);data[files[-1]['uuid']]=b
+    Rel='1. Compilation/1. Released Discography/24. Singles & Features';W1,K=(250,250,250),(30,30,30);mix={'Mosh Art':((Rel,pic(W1)),W1),'Mosh Art (v1)':((Un+ER[3],pic(K)),K),'Mosh Art (v1.3)':((Un+ER[3],None),K),'Solo Art':((Rel,pic(W1)),W1),'Solo Art (v2)':((Un+ER[3],None),None),'Stop Art (v2)':((Un+ER[0],pic(Y)),Y),'Stop Art (v3)':((Un+ER[4],pic(B)),B)}
+    for n,((d,p),_) in mix.items():add(d,n+'.mp3',tag(3,p) if p else cases['Art None'][0])
     for n,(b,_) in cases.items():add(Un+(ER[3] if n!='Art Beside' else ER[5]+'/extra'),n+'.mp3',b)
     add(Un+ER[5]+'/extra','cover.jpg',pic((90,90,90)));got=[0]
     def serve(r):
@@ -200,15 +202,24 @@ def covers(br,url=None): # pictures inside mp3s: each tag version, big ones acro
     go(pg,'songs');pg.fill('#s-q','art ');pg.wait_for_timeout(200);pg.wait_for_function("document.querySelectorAll('#s-list img.sleeve').length>=8",timeout=15000);pg.wait_for_timeout(500)
     PX="async n=>{const a=[...document.querySelectorAll('#s-list .row')].find(r=>r.querySelector('b').textContent===n),i=a.querySelector('.sleeve');if(i.tagName!=='IMG')return null;await i.decode();const c=new OffscreenCanvas(9,9).getContext('2d');c.drawImage(i,0,0,9,9);return [...c.getImageData(4,4,1,1).data].slice(0,3)}"
     def check(tag):
+        pg.fill('#s-q','art ');pg.wait_for_timeout(300)
         for n,(_,c) in cases.items():q=pg.evaluate(PX,n);ok(f'{n}{tag}',q is None if c is None else q is not None and max(abs(a-b) for a,b in zip(q,c))<14,q)
-    check('');ok('a shared cover is downloaded once',pg.evaluate("(a=>a('Art Four')===a('Art Shared'))(n=>[...document.querySelectorAll('#s-list .row')].find(r=>r.querySelector('b').textContent===n).querySelector('img').src)"));pg.screenshot(path=OUT+'v-songs.png')
+        for word in('mosh','solo','stop art'):
+            pg.fill('#s-q',word);pg.wait_for_timeout(500)
+            for n,(_,c) in mix.items():
+                if word in n.lower():q=pg.evaluate(PX,n);ok(f'own cover per version: {n}{tag}',q is None if c is None else q is not None and max(abs(a-b) for a,b in zip(q,c))<14,q)
+        pg.fill('#s-q','art ');pg.wait_for_timeout(300)
+    SONG="(t,n)=>{const s=W.all.find(s=>s.title===t),f=W.comp.files.find(f=>f.label===n),u=h=>/src=\"([^\"]+)/.exec(h)?.[1];return !!u(W.cover(s))&&u(W.cover(s))===u(W.cover(s,f))}"
+    check('');ok('a song uses its era, not the posthumous version',pg.evaluate(f"({SONG})('Stop Art','Stop Art (v2)')"));ok('a released song uses its released cover',pg.evaluate(f"({SONG})('Mosh Art','Mosh Art')"))
+    i=pg.evaluate("W.all.find(s=>s.title==='Mosh Art').id");go(pg,'song-'+i);pg.wait_for_timeout(400);q=pg.evaluate("[...document.querySelectorAll('.vers .sleeve')].map(e=>e.src)");ok('song page shows each version with its cover',len(q)==3 and len(set(q))==2,len(q));pg.screenshot(path=OUT+'v-mosh.png');go(pg,'songs');pg.fill('#s-q','art ');pg.wait_for_timeout(400)
+    ok('a shared cover is downloaded once',pg.evaluate("(a=>a('Art Four')===a('Art Shared'))(n=>[...document.querySelectorAll('#s-list .row')].find(r=>r.querySelector('b').textContent===n).querySelector('img').src)"));pg.screenshot(path=OUT+'v-songs.png')
     i=pg.evaluate("W.all.find(s=>s.title=='Art Large').id");go(pg,'song-'+i);pg.wait_for_function("document.querySelector('.art img')?.naturalWidth===640",timeout=5000);ok('song page uses the large copy',True);pg.screenshot(path=OUT+'v-song.png')
     pg.wait_for_function('!W.comp.msg',timeout=40000);pg.wait_for_timeout(700);n=got[0];pg.reload();pg.wait_for_function('W.comp.connected');go(pg,'songs');pg.wait_for_timeout(700);check(' after reopening');ok('nothing is downloaded again',got[0]==n,[n,got[0]])
 def coversdisk(br):covers(br,pathlib.Path(__file__).resolve().parent.parent.joinpath('index.html').as_uri())
 def artspeed(br): # every song has a cover, 200 different ones; run alone, with WRLD_FACTS=1
     pg=link(br);pg.wait_for_function('!W.comp.msg',timeout=30000)
     print('covers',pg.evaluate('''async()=>{const of={},put=[];for(let i=0;i<200;i++){const mk=async px=>{const c=new OffscreenCanvas(px,px),x=c.getContext('2d');for(let j=0;j<60;j++){x.fillStyle=`hsl(${i*37+j*9} 70% ${20+j}%)`;x.fillRect(Math.random()*px,Math.random()*px,px/3,px/3)}return c.convertToBlob({type:'image/webp',quality:.84})};put.push(['cs:k'+i,await mk(112)],['cb:k'+i,await mk(640)])}
-      W.all.forEach((s,i)=>{const f=W.comp.lenFile(s);if(f)of[f.id]='k'+i%200});await W.comp.idb('readwrite',t=>{for(const [k,b] of put)t.put(b,k);return t.put(of,'covers')});return Object.keys(of).length}'''))
+      W.comp.files.filter(f=>f.kind==='song').forEach((f,i)=>{of[f.id]='k'+i%200});await W.comp.idb('readwrite',t=>{for(const [k,b] of put)t.put(b,k);return t.put(of,'covers')});return Object.keys(of).length}'''))
     pg.reload();pg.wait_for_function('W.comp.connected');c=pg.context.new_cdp_session(pg)
     JS='''px=>new Promise(d=>{const T=[],LT=[];const o=new PerformanceObserver(x=>LT.push(1));o.observe({entryTypes:['longtask']});let l=performance.now(),n=0;requestAnimationFrame(function f(t){T.push(t-l);l=t;scrollBy(0,px);++n<250?requestAnimationFrame(f):(o.disconnect(),T.shift(),T.sort((a,b)=>a-b),d({median:+T[T.length>>1].toFixed(1),p95:+T[T.length*.95|0].toFixed(1),max:+T.at(-1).toFixed(1),long:LT.length}))})})'''
     BARE='''([px,box])=>new Promise(d=>{let n=0,bad=0,seen=0;scrollTo(0,0);requestAnimationFrame(function f(){scrollBy(0,px);requestAnimationFrame(()=>setTimeout(()=>{ // right after the frame is drawn

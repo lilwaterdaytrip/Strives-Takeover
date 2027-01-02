@@ -96,7 +96,7 @@ window.Feel = (() => {
   addEventListener('kept', ({detail:{id, on, was, from}}) => {
     const song = W.byId.get(id); if (!from) return count(0); // Undo
     if (!on) { count(0); return toast(`${song?.short || 'Song'} removed from Saved`, () => W.keep(was, id)); }
-    const art = from.parentElement.querySelector('.sleeve') || from.closest('.band')?.querySelector('.sleeve'); count(song && fly((art || from).getBoundingClientRect(), W.sleeve(song), total.parentElement) ? 430 : 0);
+    const art = from.parentElement.querySelector('.sleeve') || from.closest('.band')?.querySelector('.sleeve'); count(song && fly((art || from).getBoundingClientRect(), art?.outerHTML || W.sleeve(song), total.parentElement) ? 430 : 0);
   });
 
   /* ---------- full-screen win, for the daily song only ---------- */

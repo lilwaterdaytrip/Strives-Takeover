@@ -90,7 +90,7 @@
   const textOf = x => x.text ??= W.norm([x.t, ...(x.s ? [x.s.title, ...x.s.prod, ...(x.s.studios||[]), ...(x.s.eng||[]), ...(x.s.keys||[])] : [])].join(' '));
   const lenOf = x => x.f ? x.f.len || 0 : x.s.len;
   W.onfull?.add(restock);
-  const fileRow = (x, right) => `<${x.s ? `a href="#song-${x.s.id}"` : 'div'} class="row">${sleeve(x.s || {id:'f-'+x.f.id, recEra:x.era || 'GBGR'})}<span class="t"><b>${esc(x.t)}</b><small>${x.f?.ver ? `<span class="s-ver">${esc(x.f.ver)}, </span>` : ''}${esc(x.s?.prod.slice(0,3).join(', ') || (x.f ? x.f.dir.split('/').pop().replace(/^\d+\.\s*/,'') : 'Producer unknown'))}</small></span><span class="n">${right}</span></${x.s ? 'a' : 'div'}>`;
+  const fileRow = (x, right) => `<${x.s ? `a href="#song-${x.s.id}"` : 'div'} class="row">${sleeve(x.s || {id:'f-'+x.f.id, recEra:x.era || 'GBGR'}, x.f)}<span class="t"><b>${esc(x.t)}</b><small>${x.f?.ver ? `<span class="s-ver">${esc(x.f.ver)}, </span>` : ''}${esc(x.s?.prod.slice(0,3).join(', ') || (x.f ? x.f.dir.split('/').pop().replace(/^\d+\.\s*/,'') : 'Producer unknown'))}</small></span><span class="n">${right}</span></${x.s ? 'a' : 'div'}>`;
   const allSongs = sf, leakSet = Object.assign(W.store.get('leaks', {q:'', era:'', by:'added'}), {st:'un', kind:'song'});
   const listPage = leaks => root => {
     const sf = leaks ? leakSet : allSongs, opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
@@ -186,7 +186,7 @@
   }
   function playFiles(l, from) { const p = l.filter(x => x.f && PLAY.test(x.f.name)); if (p.length) W.player?.play(p.map(x => track(x.f)), from ? Math.max(0, p.indexOf(from)) : 0); }
   W.best = best; W.playSongs = playSongs; W.playable = s => !!best(s);
-  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li><b>${esc(f.label)}</b><span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
+  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li>${k === 'song' ? `<b class="v-art">${sleeve(s, f)}<span>${esc(f.label)}</span></b>` : `<b>${esc(f.label)}</b>`}<span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
   function onFile(s, root) { root.onclick = async ev => { const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
       if (PLAY.test(f.name)) { const l = s.files.filter(x => x.kind === f.kind && PLAY.test(x.name)); W.player?.play(l.map(track), l.indexOf(f)); return; }
       b.disabled = true; try { const u = URL.createObjectURL(await W.comp.load(f, p => { b.textContent = Math.round(p*100)+'%'; })), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); b.textContent = 'Saved'; } catch { b.textContent = 'Try again'; } b.disabled = false; }; }

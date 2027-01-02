@@ -64,8 +64,10 @@ window.W = (() => {
 
   // Original sleeve art, drawn from the song's own numbers. One small inline SVG, no images to download.
   const sleeveCache = new Map();
-  function sleeve(s) { // the real cover when the comp has one (covers.js)
-    const real = W.cover?.(s); if (real) return real;
+  function sleeve(s, f) { // the real cover when the comp has one (covers.js). f: the file, when it is for one version
+    const real = W.cover?.(s, f); if (real) return real; if (f) return sleeve0(s).replace('data-c=', `data-f="${f.id}" data-c=`); return sleeve0(s);
+  }
+  function sleeve0(s) {
     if (sleeveCache.has(s.id)) return sleeveCache.get(s.id);
     const e = era(s.recEra), r = rng(s.id), k = Math.floor(r()*5), f = n => n.toFixed(1); let g = '';
     const flip = r() < .5, back = flip ? e.hot : e.ink, a = e.bg, b = flip ? e.ink : e.hot, n = 3 + Math.floor(r()*5), rot = Math.floor(r()*360);
