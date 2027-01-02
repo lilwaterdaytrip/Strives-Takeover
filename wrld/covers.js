@@ -52,11 +52,11 @@
   // Every version has its own cover. f is the file a row stands for; without one it is the song as a whole:
   // its released version, or else its newest one from the era he recorded it in. Posthumous versions come last.
   // A file with no picture borrows from another version of the song, but a leak never borrows from the released one, or the other way round.
-  const isMp3 = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), late = f => f.era === 'POST';
-  const mp3 = s => { const l = (s?.files || []).filter(isMp3); if (l.length < 2) return l[0] || null; const b = C.lenFile(s); if (b?.out) return b;
+  const isSong = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), isMp3 = f => isSong(f) || f?.kind === 'edit' && /\.mp3$/i.test(f.name), late = f => f.era === 'POST';
+  const mp3 = s => { const l = (s?.files || []).filter(isSong); if (l.length < 2) return l[0] || null; const b = C.lenFile(s); if (b?.out) return b;
     return l.sort((a, b) => (b.era === s.recEra) - (a.era === s.recEra) || late(a) - late(b) || (b.ver||'').localeCompare(a.ver||'', 'en', {numeric:true}))[0]; };
-  const kin = (s, f) => (s?.files || []).filter(x => x !== f && isMp3(x) && !x.out === !f.out).sort((a, b) => (b.era === f.era) - (a.era === f.era) || late(a) - late(b));
-  const fileFor = (s, f) => isMp3(f) ? f : f?.kind === 'song' ? kin(s, f)[0] || null : mp3(s);
+  const kin = (s, f) => (s?.files || []).filter(x => x !== f && isSong(x) && !x.out === !f.out).sort((a, b) => (b.era === f.era) - (a.era === f.era) || late(a) - late(b));
+  const fileFor = (s, f) => isMp3(f) ? f : f?.kind === 'og' ? null : f?.kind === 'song' || f?.kind === 'edit' ? kin(s, f)[0] || null : mp3(s); // original files have no cover
   const keyOf = (s, f) => { const p = fileFor(s, f); if (!p) return 0; if (of[p.id] !== 0) return of[p.id]; for (const x of kin(s, p)) if (of[x.id]) return of[x.id]; return 0; };
   let ids = null, idsFor = null; const fileOf = id => { if (!id) return undefined; if (idsFor !== C.files) { idsFor = C.files; ids = new Map(C.files.map(f => [f.id, f])); } return ids.get(id); };
   const img = (s, f, url) => `<img class="sleeve" src="${url}" alt="" decoding="sync" draggable="false" data-c="${s.id}"${f ? ` data-f="${f.id}"` : ''}>`;

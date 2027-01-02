@@ -1,5 +1,7 @@
 // When each leak was added to the archive, from data/leaks.json of the 999 Log site. title|era number, 0 is before the first era|date
-window.LEAKS = `Let's Go (with Gunbo & Mr. Goon)|0|20261213
+// Servin', MoshPit and Night Shift were dated by the owner. An era of * means every version of that song.
+window.LEAKS = `Servin'|*|20270101
+Let's Go (with Gunbo & Mr. Goon)|0|20261213
 Only For You|0|20261213
 2MININHELL|1|20261115
 'Bout That (with RoadRunner GDo)|1|20261115
@@ -997,14 +999,14 @@ Misery Avenue (v3)|9|20261213
 Mo' Bucks (with Seezyn) [v1]|9|20260904
 Moncler Year (v1.2)|9|20260904
 Morning Again (v2)|9|20260904
-MoshPit (feat. Juice WRLD) [v1.3]|9|20270101
-MoshPit (feat. Juice WRLD) [v1.4]|9|20270101
-MoshPit (feat. Juice WRLD) [v1.5]|9|20270101
-MoshPit (feat. Juice WRLD) [v1.6]|9|20270101
-MoshPit (feat. Juice WRLD) [v1.7]|9|20260904
-MoshPit (v1)|9|20270101
-MoshPit (v1.1)|9|20270101
-MoshPit (v1.2)|9|20270101
+MoshPit (feat. Juice WRLD) [v1.3]|9|20261230
+MoshPit (feat. Juice WRLD) [v1.4]|9|20261230
+MoshPit (feat. Juice WRLD) [v1.5]|9|20261230
+MoshPit (feat. Juice WRLD) [v1.6]|9|20261230
+MoshPit (feat. Juice WRLD) [v1.7]|9|20261230
+MoshPit (v1)|9|20261230
+MoshPit (v1.1)|9|20261230
+MoshPit (v1.2)|9|20261230
 Mr. Freeze (v1.1)|9|20260904
 Must Be Nice (v1.2)|9|20260904
 Never Scared (feat. Juice WRLD) [v3.2]|9|20260904

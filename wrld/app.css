@@ -2,10 +2,10 @@
 @font-face{font-family:"Big Shoulders";src:url(fonts/big-shoulders.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Atkinson;src:url(fonts/atkinson.woff2) format("woff2");font-weight:200 800;font-display:swap}
 /* The Chicago flag, from the 999 Log redesign: pale blue stripes, red six-pointed stars, flat colour, hard edges. Dark is the default. */
-:root{--bg:#0b1621;--ink:#f3f8fb;--hot:#ff4257;--on-hot:#0b1621;--panel:#142331;--line:#27394a;--edge:#70869a;--soft:#a8bac8;--wave:#b3ddf2;--stripe:#b3ddf2;--red:#d0102c;
+:root{--bg:#0b1621;--ink:#f3f8fb;--hot:#ff4257;--on-hot:#0b1621;--panel:#142331;--line:#27394a;--edge:#70869a;--soft:#a8bac8;--stripe:#b3ddf2;--red:#d0102c;
   --big:"Big Shoulders",Impact,sans-serif;--body:Atkinson,system-ui,sans-serif;--gut:clamp(16px,4vw,48px);--ptop:clamp(20px,3.5vw,44px);--head:112px;
   --six:polygon(50% 0,59.2% 34.2%,93.3% 25%,68.3% 50%,93.3% 75%,59.2% 65.8%,50% 100%,40.9% 65.8%,6.7% 75%,31.7% 50%,6.7% 25%,40.8% 34.2%);color-scheme:dark}
-:root[data-theme=light]{--bg:#fff;--ink:#0b1621;--hot:#d0102c;--on-hot:#fff;--panel:#eef6fb;--line:#cfdfe9;--edge:#6b7f8f;--soft:#485a69;--wave:#3f7fa3;color-scheme:light}
+:root[data-theme=light]{--bg:#fff;--ink:#0b1621;--hot:#d0102c;--on-hot:#fff;--panel:#eef6fb;--line:#cfdfe9;--edge:#6b7f8f;--soft:#485a69;color-scheme:light}
 /* A full-width block of flag blue, or of an era's colours when they are set on it. Everything inside follows. */
 .band{--bg:#b3ddf2;--ink:#0b1621;--hot:#d0102c;--on-hot:#fff;--panel:color-mix(in srgb,var(--ink) 12%,var(--bg));--line:color-mix(in srgb,var(--ink) 30%,var(--bg));--edge:var(--ink);--soft:color-mix(in srgb,var(--ink) 82%,var(--bg));
   background:var(--bg);color:var(--ink);margin-inline:calc(50% - 50vw);padding:clamp(20px,2.6vw,36px) calc(50vw - 50%) clamp(24px,3vw,40px)}

@@ -6,9 +6,20 @@
   const waited = s => s.rec.length === 8 && s.rel.length === 8 && s.rel >= s.rec ? day(s.rel) - day(s.rec) : null;
   const isOut = s => s.status === 'released';
   const LABEL = {released:'Released', unreleased:'Unreleased'};
-  const full = () => !!W.comp.connected, accent = s => full() ? !isOut(s) : s.rel > '20191208';
+  const full = () => !!W.comp.connected;
 
-  // ---- Home: his whole recorded life as one waveform ----
+  // ---- News: posts from news.js. The copy on GitHub is read once per visit, so a new post shows without updating the site ----
+  const NEWS = 'lilwaterdaytrip/Strives-Takeover', NEWSAT = 'wrld-draft/wrld/news.js';
+  const posts = t => (t||'').replace(/\r/g,'').split(/^## +/m).slice(1).map(b => { const [top, ...rest] = b.split('\n'), m = top.match(/^(\d{4})-(\d\d)-(\d\d)\s+(.+)$/); return m && W.MON[m[2]-1] && {d:m[1]+m[2]+m[3], t:m[4].trim(), b:rest.join('\n').trim()}; }).filter(Boolean).sort((a, b) => a.d > b.d ? -1 : a.d < b.d ? 1 : 0);
+  let news = posts(window.NEWS), asked = false;
+  const linked = t => esc(t).replace(/https?:\/\/[^\s<>]+?(?=[.,!?)]*(?:\s|$))/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\/(www\.)?/,'')}</a>`);
+  const newsList = n => news.slice(0, n).map(p => `<article><p class="n-day">${date(p.d)}</p><h3>${esc(p.t)}</h3>${p.b ? `<p class="n-txt">${linked(p.b)}</p>` : ''}</article>`).join('') || '<p>No news yet.</p>';
+  const fillNews = () => { for (const e of document.querySelectorAll('.news')) e.innerHTML = newsList(+e.dataset.n); };
+  const askNews = () => { if (asked) return; asked = true; fetch(`https://raw.githubusercontent.com/${NEWS}/${NEWSAT}`, {priority:'low', referrerPolicy:'no-referrer', credentials:'omit'}).then(r => r.ok ? r.text() : '').then(t => { const l = posts(t.slice(t.indexOf('`')+1, t.lastIndexOf('`'))); if (l.length && JSON.stringify(l) !== JSON.stringify(news)) { news = l; fillNews(); } }).catch(() => {}); };
+  const POST = `<a class="btn alt" href="https://github.com/${NEWS}/edit/${NEWSAT}" target="_blank" rel="noopener noreferrer">Post an update</a>`;
+  W.page('news', {title:'News', render(root) { root.innerHTML = `<div class="sh"><h1>News</h1></div><div class="news" data-n="999">${newsList(999)}</div><div class="acts">${POST}</div>`; askNews(); }});
+
+  // ---- Home ----
   let pick = null, lucky = true; // the song in the band, remembered between visits. lucky: it was drawn at random
   const draft = L => { const p = full() ? L.filter(best) : L; return (p.length ? p : L)[Math.floor(Math.random()*(p.length || L.length))]; };
   W.page('home', {grows:true, render(root) {
@@ -17,48 +28,27 @@
     root.innerHTML = `<section class="tape">
       <div class="band now"><a id="t-art" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h1 id="t-title"></h1><p id="t-meta"></p><p id="t-era"></p>
       <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></div></div>
-      <div class="wave" id="wave" role="slider" tabindex="0" aria-label="Songs in the order he recorded them" aria-valuemin="1" aria-valuemax="${L.length}"><canvas id="wave-c"></canvas><i id="head"></i></div>
-      <p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller means longer, and red means ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across. <b id="full-note">${W.full?.note() || ''}</b></p>
+      <p class="key"><b id="full-note">${W.full?.note() || ''}</b></p>
     </section>
-    ${newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div><div class="cols">${newest().map(x => fileRow(x, dayOf(x.added))).join('')}</div></section>` : ''}
+    <section id="news"><div class="sh"><h2>News</h2><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
+    ${newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div><div class="cols">${newest().map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div></section>` : ''}
     <div class="two">
       <section id="day"></section>
       <section><h2>Longest in the vault</h2><p class="sub">Recorded, then held the longest before release.</p><div id="vault"></div></section>
     </div>`;
-    const $ = id => root.querySelector('#'+id), wave = $('wave'), cv = $('wave-c'), cx = cv.getContext('2d'), head = $('head');
-    let w = 0, h = 0, drawn = '';
-    function draw() { // full redraw only when size or colour changes
-      const e = era(L[at].recEra), key = w+'x'+h+e.code+L.length+document.documentElement.dataset.theme; if (key === drawn || !w) return; drawn = key;
-      const dpr = Math.min(devicePixelRatio||1, 2), ph = h - 26, k = Math.max(1, Math.ceil(2.6*L.length/w)), step = w / L.length, bw = Math.max(1, step*k*.62);
-      if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
-      cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,w,h);
-      const css = getComputedStyle(wave), ink = css.getPropertyValue('--wave'), hot = css.getPropertyValue('--hot'), word = css.getPropertyValue('--soft'); cx.font = '600 15px Atkinson, sans-serif'; let y = '', lastX = -99;
-      for (let i = 0; i < L.length; i += k) { const g = L.slice(i, i+k), s = g[0], x = i*step, len = Math.max(...g.map(o => o.len)), bh = Math.max(6, Math.min(1, (len-10)/335)*ph);
-        cx.fillStyle = g.filter(accent).length*2 > g.length ? hot : ink; cx.globalAlpha = s.recEra === e.code ? 1 : .5;
-        cx.fillRect(x, (ph-bh)/2, bw, bh);
-        const yr = s.rec.slice(0,4); if (yr && yr > y) { y = yr; if (x - lastX > 38) { cx.globalAlpha = 1; cx.fillStyle = word; cx.fillText(yr, Math.min(x, w-34), h-5); lastX = x; } }
-      } cx.globalAlpha = 1;
-    }
+    askNews();
+    const $ = id => root.querySelector('#'+id);
     function show(i) {
       at = Math.max(0, Math.min(L.length-1, i)); const s = pick = L[at], e = era(s.recEra);
-      draw(); head.style.transform = `translateX(${(at+.31)*w/L.length}px)`;
       $('t-kick').textContent = lucky ? 'Random song' : `Song ${(at+1).toLocaleString()} of ${L.length.toLocaleString()}`; $('t-save').innerHTML = heart(s); $('t-title').textContent = s.short; $('t-art').innerHTML = sleeve(s); $('t-art').href = $('t-open').href = '#song-'+s.id;
       $('t-meta').textContent = `${s.rec ? 'Recorded ' + date(s.rec) : 'From the ' + era(s.era).name + ' folder'}${s.prod.length ? ', produced by ' + s.prod.slice(0,3).join(', ') : ''}`;
       $('t-era').textContent = `${e.name} era, ${status(s)}`;
       $('t-play').hidden = !best(s);
-      wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${s.rec ? date(s.rec) : e.name}`);
     }
-    let raf = 0, px = 0, box = null;
-    const move = x => { px = x; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const i = Math.floor((px-box.left)/box.width*L.length); if (i !== at) { lucky = false; show(i); } }); };
-    wave.onpointerdown = ev => { box = wave.getBoundingClientRect(); try { wave.setPointerCapture(ev.pointerId); } catch {} move(ev.clientX); };
-    wave.onpointermove = ev => { if (box && ev.buttons) move(ev.clientX); };
-    wave.onpointerup = wave.onpointercancel = () => { box = box && {left:box.left,width:box.width}; };
-    wave.onkeydown = ev => { const k = {ArrowRight:1,ArrowLeft:-1,ArrowUp:1,ArrowDown:-1,PageUp:10,PageDown:-10,Home:-999,End:999}[ev.key]; if (k) { ev.preventDefault(); lucky = false; show(at+k); } };
     $('t-prev').onclick = () => { lucky = false; show(at-1); }; $('t-next').onclick = () => { lucky = false; show(at+1); };
     $('t-play').onclick = () => playSongs(L, L[at]);
     $('t-any').onclick = () => { lucky = true; show(L.indexOf(draft(L))); if (best(L[at])) playSongs(L, L[at]); };
-    const ro = new ResizeObserver(() => { w = wave.clientWidth; h = wave.clientHeight; show(at); }); ro.observe(wave);
-    document.fonts?.ready.then(() => { drawn = ''; if (root.contains(wave)) draw(); });
+    show(at);
 
     // On this day, or the closest day that has something
     const ev = []; for (const s of W.all) { if (s.rec.length===8) ev.push([s.rec,'Recorded',s]); if (s.rel.length===8) ev.push([s.rel,'Released',s]);  }
@@ -67,8 +57,6 @@
     const hits = ev.filter(([d]) => gap(d.slice(4)) === soon), dd = hits[0]?.[0].slice(4);
     if (dd) $('day').innerHTML = `<h2>${soon ? 'Next up, ' : 'On this day, '}${W.MON[dd.slice(0,2)-1]} ${+dd.slice(2)}</h2><p class="sub">${soon ? 'Nothing is dated today, so here is the next date with something.' : 'What he was doing on today’s date.'}</p>` + hits.slice(0,8).map(([d,k,s]) => row(s, `${k} ${d.slice(0,4)}`)).join('');
     $('vault').innerHTML = W.all.filter(s => waited(s) != null).sort((a,b) => waited(b)-waited(a)).slice(0,6).map(s => row(s, years(waited(s)))).join('') || '<p>No song here has both dates yet.</p>';
-    const relen = () => { drawn = ''; draw(); }; W.onlens?.add(relen); addEventListener('themechange', draw);
-    return () => { W.onlens?.delete(relen); removeEventListener('themechange', draw); ro.disconnect(); cancelAnimationFrame(raf); };
   }});
 
   const status = s => isOut(s) ? (s.rel ? 'released ' + date(s.rel) : 'released') : 'unreleased';
@@ -76,41 +64,43 @@
 
   // ---- Songs: every one, only the rows on screen exist ----
   // Each file is its own row, with its version in the name. Without a comp the rows are the official songs.
-  const ROW = 64, sf = W.store.get('songs2', {q:'', st:'', era:'', by:'era', kind:'song'}), abc = new Intl.Collator('en', {numeric:true, sensitivity:'base'});
-  const KINDS = [['song','Songs'],['og','Original files'],['session','Studio sessions'],['inst','Instrumentals and stems'],['all','Every file']];
+  const ROW = 64, sf = W.store.get('songs3', {q:'', era:'', by:'era', list:'released'}), abc = new Intl.Collator('en', {numeric:true, sensitivity:'base'});
+  // Each list stands alone: released, unreleased and session edits are never mixed
+  const LISTS = [['released','Released','song',x => x.out],['un','Unreleased','song',x => !x.out],['edit','Session edits','edit'],['og','Original files','og'],['session','Studio sessions','session'],['inst','Instrumentals','inst']];
   let items = [], sorted = new Map();
   const restock = () => { sorted.clear(); freshest = null; items = full() ? W.comp.files.map(f => { const x = {f, s:f.song, t:f.label, era:f.era, out:!!f.out, kind:f.kind}; x.added = f.kind === 'song' && !f.out ? addedOf(x) : ''; return x; }) : W.all.map(s => ({s, t:s.title, era:s.era, out:true, kind:'song'})); };
   // The day each leak was added to the archive (leaks.js), matched by name inside its era, then by name alone
-  let days; const addedOf = x => { if (!days) { days = new Map(); for (const l of (window.LEAKS||'').split('\n')) { const [t, e, d] = l.split('|'), k = W.norm(t||''); for (const i of [k+'|'+(W.eras[e-1]?.code||''), k]) if (!(days.get(i) >= d)) days.set(i, d); } } const k = W.norm(x.t); return days.get(k+'|'+x.era) || days.get(k) || ''; };
+  let days, every; const plainT = t => W.norm(t.replace(/\s*[\(\[{].*$/,'').replace(/['’_]/g,'')), addedOf = x => { if (!days) { days = new Map(); every = new Map(); for (const l of (window.LEAKS||'').split('\n')) { const [t, e, d] = l.split('|'), k = W.norm(t||''); if (e === '*') { every.set(plainT(t), d); continue; } for (const i of [k+'|'+(W.eras[e-1]?.code||''), k]) if (!(days.get(i) >= d)) days.set(i, d); } } const k = W.norm(x.t); return every.get(plainT(x.t)) || days.get(k+'|'+x.era) || days.get(k) || ''; };
   const dayOf = d => d ? `${W.MON[+d.slice(4,6)-1].slice(0,3)} ${+d.slice(6)}, ${d.slice(0,4)}` : '';
-  let freshest; const newest = () => { if (!full()) return []; if (!freshest) { const seen = new Set(); freshest = stockOf('song').filter(x => !x.out && x.added).sort((a, b) => a.added > b.added ? -1 : a.added < b.added ? 1 : 0).filter(x => !seen.has(x.s) && seen.add(x.s)).slice(0, 10); } return freshest; }; // one row per song
+  let freshest; const newest = () => { if (!full()) return []; if (!freshest) { const seen = new Map(); freshest = stockOf('song').filter(x => !x.out && x.added).sort((a, b) => a.added > b.added ? -1 : a.added < b.added ? 1 : 0).filter(x => { const o = seen.get(x.s); if (!o) { seen.set(x.s, x); x.also = []; return true; } const v = x.f.ver; if (o.added === x.added && v && v !== o.f.ver && !o.also.includes(v)) o.also.push(v); }).slice(0, 12); } return freshest; }; // one row per song, naming the other versions from that day
   const eraNo = Object.fromEntries(W.eras.map((e, i) => [e.code, i])), place = x => eraNo[x.era] ?? 99;
   const byEra = (a, b) => place(a)-place(b) || abc.compare(a.t, b.t);
   const stockOf = kind => { if (!items.length) restock(); if (!sorted.has(kind)) sorted.set(kind, items.filter(x => kind === 'all' || x.kind === kind).sort(byEra)); return sorted.get(kind); }; // sorted once, then kept
   const textOf = x => x.text ??= W.norm([x.t, ...(x.s ? [x.s.title, ...x.s.prod, ...(x.s.studios||[]), ...(x.s.eng||[]), ...(x.s.keys||[])] : [])].join(' '));
   const lenOf = x => x.f ? x.f.len || 0 : x.s.len;
   W.onfull?.add(restock);
-  const fileRow = (x, right) => `<${x.s ? `a href="#song-${x.s.id}"` : 'div'} class="row">${sleeve(x.s || {id:'f-'+x.f.id, recEra:x.era || 'GBGR'}, x.f)}<span class="t"><b>${esc(x.t)}</b><small>${x.f?.ver ? `<span class="s-ver">${esc(x.f.ver)}, </span>` : ''}${esc(x.s?.prod.slice(0,3).join(', ') || (x.f ? x.f.dir.split('/').pop().replace(/^\d+\.\s*/,'') : 'Producer unknown'))}</small></span><span class="n">${right}</span></${x.s ? 'a' : 'div'}>`;
-  const allSongs = sf, leakSet = Object.assign(W.store.get('leaks', {q:'', era:'', by:'added'}), {st:'un', kind:'song'});
+  const fileRow = (x, right, also) => `<${x.s ? `a href="#song-${x.s.id}"` : 'div'} class="row">${sleeve(x.s || {id:'f-'+x.f.id, recEra:x.era || 'GBGR'}, x.f)}<span class="t"><b>${esc(x.t)}</b><small>${also?.length ? `Also ${esc(also.join(', '))}. ` : ''}${x.f?.ver ? `<span class="s-ver">${esc(x.f.ver)}, </span>` : ''}${esc(x.s?.prod.slice(0,3).join(', ') || (x.f ? x.f.dir.split('/').pop().replace(/^\d+\.\s*/,'') : 'Producer unknown'))}</small></span><span class="n">${right}</span></${x.s ? 'a' : 'div'}>`;
+  const allSongs = sf, leakSet = Object.assign(W.store.get('leaks', {q:'', era:'', by:'added'}), {list:'un'});
   const listPage = leaks => root => {
     const sf = leaks ? leakSet : allSongs, opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
-    root.innerHTML = `<div class="sh"><h1>${leaks ? 'Leaks' : 'Songs'}</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}">${leaks ? '' : `<select class="field" id="s-st" aria-label="Status">${[['','Released or not'],['released','Released'],['un','Unreleased']].map(o => opt(o[0],o[1],sf.st)).join('')}</select>`}<select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select>${full() && !leaks ? `<select class="field" id="s-kind" aria-label="Kind of file">${KINDS.map(o => opt(o[0],o[1],sf.kind)).join('')}</select>` : ''}<select class="field" id="s-by" aria-label="Sort">${[...(leaks ? [['added','Newest leak']] : []),['era','By era, A to Z'],['rec','Recorded, oldest first'],...(leaks ? [] : [['new','Newest release']]),['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play this list</button></div>' : ''}<div id="s-list"></div>`;
+    root.innerHTML = `<div class="sh"><h1>${leaks ? 'Leaks' : 'Songs'}</h1><p id="s-n" role="status"></p></div>${full() && !leaks ? `<div class="lists" id="s-lists" role="group" aria-label="Which songs">${LISTS.map(l => `<button type="button" class="btn alt" data-l="${l[0]}">${l[1]}${l[3] || l[0] === 'edit' ? ' <small></small>' : ''}</button>`).join('')}</div>` : ''}<div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}"><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[...(leaks ? [['added','Newest leak']] : []),['era','By era, A to Z'],['rec','Recorded, oldest first'],...(leaks ? [] : [['new','Newest release']]),['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play this list</button></div>' : ''}<div id="s-list"></div>`;
     const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
     const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), recOf = x => x.s?.rec || '', lastOf = x => x.out && x.s ? last(x.s) : '', sorts = {added:(a,b) => a.added > b.added ? -1 : a.added < b.added ? 1 : byEra(a,b), rec:(a,b) => !recOf(a)-!recOf(b) || (pad(recOf(a)) < pad(recOf(b)) ? -1 : pad(recOf(a)) > pad(recOf(b)) ? 1 : byEra(a,b)), new:(a,b) => lastOf(a) > lastOf(b) ? -1 : lastOf(a) < lastOf(b) ? 1 : byEra(a,b), az:(a,b) => abc.compare(a.t, b.t), len:(a,b) => lenOf(b)-lenOf(a)};
-    const right = x => `${x.kind === 'song' ? `<span class="st">${leaks ? dayOf(x.added) : x.out ? 'Released' : 'Unreleased'}</span> ${x.f?.est ? 'About ' : ''}${time(lenOf(x))}` : mb(x.f.size)}`;
+    const right = x => `${x.kind === 'song' || x.kind === 'edit' && lenOf(x) ? `<span class="st">${leaks ? dayOf(x.added) : ''}</span> ${x.f?.est ? 'About ' : ''}${time(lenOf(x))}` : mb(x.f.size)}`;
     const line = (x, i) => x.head ? `<h2 class="s-era">${esc(x.head)} <small>${x.n.toLocaleString()}</small></h2>` : fileRow(x, right(x)) + (x.f && PLAY.test(x.f.name) ? `<button type="button" class="s-go" data-i="${i}" aria-label="Play ${esc(x.t)}"></button>` : '') + (x.s && x.f ? heart(x.s) : '');
     function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = Math.max(0, v0-8), b = Math.min(L.length, v1+8), html = (i, j) => L.slice(i, j).map((x, n) => `<div style="transform:translateY(${(i+n)*ROW}px)">${line(x, i+n)}</div>`).join('');
       if (from < 0 || a >= to || b <= from) box.innerHTML = html(a, b); // otherwise keep the rows that stay and only draw the new ones
       else { for (let i = from; i < a; i++) box.firstChild.remove(); for (let i = to; i > b; i--) box.lastChild.remove(); if (a < from) box.insertAdjacentHTML('afterbegin', html(a, from)); if (b > to) box.insertAdjacentHTML('beforeend', html(to, b)); }
       from = a; to = b; }
-    function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); const all0 = stockOf(full() ? sf.kind : 'song'), from0 = leaks ? all0.filter(x => !x.out) : all0; L = from0.filter(x => (!sf.st || x.out === (sf.st !== 'un')) && (!sf.era || x.era === sf.era) && (!ws.length || ws.every(w => textOf(x).includes(w)))); const n = L.length;
+    function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); const hit = x => (!sf.era || x.era === sf.era) && (!ws.length || ws.every(w => textOf(x).includes(w))), stock = l => l[3] ? stockOf(l[2]).filter(l[3]) : stockOf(l[2]), on = LISTS.find(l => l[0] === sf.list) || LISTS[0], from0 = full() ? stock(on) : stockOf('song'); L = from0.filter(hit); const n = L.length; let other = '';
+      if ($('s-lists')) for (const b of $('s-lists').children) { const l = LISTS.find(l => l[0] === b.dataset.l), me = l === on, c = b.querySelector('small'); b.setAttribute('aria-pressed', me); if (c) { const k = me ? n : stock(l).filter(hit).length; c.textContent = k.toLocaleString(); if (k && !me) other ||= l[1]; } } // the numbers follow the search, so a match in another list shows
       if (sf.by !== 'era') L.sort(sorts[sf.by]); else { const g = []; let e = null, h; for (const x of L) { if (x.era !== e) { e = x.era; g.push(h = {head:W.eras[eraNo[e]]?.name || 'No era', n:0}); } h.n++; g.push(x); } L = g; }
-      box.style.height = L.length*ROW + 'px'; $('s-n').textContent = n ? (n === from0.length ? n.toLocaleString() : `${n.toLocaleString()} of ${from0.length.toLocaleString()}`) + (full() ? ' files' : ' songs') : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set(leaks ? 'leaks' : 'songs2', sf); }
+      box.style.height = L.length*ROW + 'px'; $('s-n').textContent = n ? (n === from0.length ? n.toLocaleString() : `${n.toLocaleString()} of ${from0.length.toLocaleString()}`) + (full() ? ' files' : ' songs') : other ? `Nothing here, but ${other} has a match.` : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set(leaks ? 'leaks' : 'songs3', sf); }
     if ($('s-play')) $('s-play').onclick = () => playFiles(L);
     box.onclick = ev => { const b = ev.target.closest('.s-go'); if (b) playFiles(L, L[b.dataset.i]); };
     W.onlens?.add(run);
     const sc = () => { if (!raf) raf = requestAnimationFrame(view); };
-    $('s-q').oninput = e => { sf.q = e.target.value; run(); }; [['s-st','st'],['s-era','era'],['s-by','by'],['s-kind','kind']].filter(([i]) => $(i)).forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
+    $('s-q').oninput = e => { sf.q = e.target.value; run(); }; if ($('s-lists')) $('s-lists').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { sf.list = b.dataset.l; run(); } }; [['s-era','era'],['s-by','by']].forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
     addEventListener('scroll', sc, {passive:true}); addEventListener('resize', sc); addEventListener('settled', view); run();
     return () => { W.onlens?.delete(run); removeEventListener('scroll', sc); removeEventListener('resize', sc); removeEventListener('settled', view); cancelAnimationFrame(raf); };
   };
@@ -177,7 +167,7 @@
 
   // ---- Files from the comp, on each song page ----
   const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
-  const GROUPS = [['song','Versions'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
+  const GROUPS = [['song','Versions'],['edit','Session edits'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
   const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, cf:f, ext:f.name.split('.').pop().toLowerCase(), load:(p, part) => W.comp.load(f, p, part)});
   const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended/i.test(a.ver)-/extended/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
   function playSongs(songs, from) { // plays the best version of each, starting at one of them
@@ -186,7 +176,7 @@
   }
   function playFiles(l, from) { const p = l.filter(x => x.f && PLAY.test(x.f.name)); if (p.length) W.player?.play(p.map(x => track(x.f)), from ? Math.max(0, p.indexOf(from)) : 0); }
   W.best = best; W.playSongs = playSongs; W.playable = s => !!best(s);
-  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li>${k === 'song' ? `<b class="v-art">${sleeve(s, f)}<span>${esc(f.label)}</span></b>` : `<b>${esc(f.label)}</b>`}<span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
+  function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li>${k === 'song' || k === 'edit' ? `<b class="v-art">${sleeve(s, f)}<span>${esc(f.label)}</span></b>` : `<b>${esc(f.label)}</b>`}<span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
   function onFile(s, root) { root.onclick = async ev => { const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
       if (PLAY.test(f.name)) { const l = s.files.filter(x => x.kind === f.kind && PLAY.test(x.name)); W.player?.play(l.map(track), l.indexOf(f)); return; }
       b.disabled = true; try { const u = URL.createObjectURL(await W.comp.load(f, p => { b.textContent = Math.round(p*100)+'%'; })), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); b.textContent = 'Saved'; } catch { b.textContent = 'Try again'; } b.disabled = false; }; }

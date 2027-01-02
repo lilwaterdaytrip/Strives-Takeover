@@ -106,6 +106,8 @@
   const eraOf = d => (ERA.find(([r]) => r.test(d)) || [,''])[1];
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
   // words in brackets that mean "another version of the same song"
+  // Extended versions are session edits of real songs, so they never become songs themselves. An "Extended Edition" is a released album.
+  const isEdit = f => !/1\. Released Disc/.test(f.dir) && (/\bextended\b(?! edition)/i.test(f.dir) || /[\(\[{][^)\]}]*\bextended\b/i.test(f.name));
   const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
   const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').replace(/([a-z])_([a-z]{1,2})\b/gi,"$1'$2").trim();
   const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
@@ -129,6 +131,7 @@
   async function build(raw) {
     if (!facts) loadFacts();
     const files = raw.map(r => ({id:r[0], name:r[1], dir:r[2], size:r[3], raw:r, song:null, kind:(KIND.find(([x]) => x.test(r[2]))||[,'extra'])[1]}));
+    for (const f of files) if (f.kind === 'song' && isEdit(f)) f.kind = 'edit';
     const byKey = new Map(), all = [...W.songs], ids = new Set(W.songs.map(s => s.id));
     W.songs.forEach(s => { s.files = []; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
     // Released folder first, so a song that came out is never filed as unreleased
@@ -143,6 +146,8 @@
         s = {id, title:x.clean, short:sh, key:W.norm(sh), rec:'', rel:'', sur:'', len:0, prod:[], bpm:0, era:e||'POST', status:out?'released':'unreleased', project:{slug:'',name:out?folder:'',rel:''}, files:[], keys:[k]}; all.push(s); byKey.set(k,[s]); }
       s.files.push(f); f.song = s;
     }
+    for (const f of files) if (f.kind === 'edit') { const x = split(bare(f.name)), e = eraOf(f.dir), h = (byKey.get(key(x.title)) || []).filter(s => s.files.length); f.label = x.title; f.ver = x.ver; f.out = false; f.from = f.dir.split('/').pop().replace(/^\d+\.\s*/,''); f.era = e;
+      const s = h.find(q => q.era === e) || h[0]; if (s) { s.files.push(f); f.song = s; } }
     // Sessions, loops and stems are named after the song. Two songs can share one ("A + B").
     const link = (f, t) => { for (const p of t.split(' + ')) { const h = byKey.get(key(p)); if (h) { const e = eraOf(f.dir), s = h.find(q => q.era === e) || h[0]; s.files.push(f); f.song ??= s; } } };
     for (const f of files) { if (f.kind === 'session') link(f, bare(f.name)); else if (f.kind === 'inst' && /Loops|Stems/.test(f.dir)) link(f, f.dir.split('/')[2]||''); f.label ??= bare(f.name); }
@@ -158,7 +163,7 @@
     n = 0; for (const s of all) { if (++n % 300 === 0) await rest(); if (s.files?.length) applyFacts(s); }
     for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
     for (const f of files) { f.era ||= (f.kind === 'inst' ? '' : eraOf(f.dir)) || f.song?.era || '';
-      if (f.kind === 'song' && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
+      if ((f.kind === 'song' || f.kind === 'edit') && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
     C.files = files; return all;
   }
 
