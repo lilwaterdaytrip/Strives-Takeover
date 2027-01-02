@@ -1,0 +1,33 @@
+/* Songs */
+.filters{display:grid;gap:12px;margin-bottom:var(--gap)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border-radius:99px;background:var(--raise);box-shadow:var(--ring);color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;max-width:100%;transition:background-color .15s var(--ease)}
+.chip b{color:var(--soft);font-weight:550;font-variant-numeric:tabular-nums}.chip:hover{background:var(--raise-2)}.chip .icon{width:14px;height:14px}
+.chip[aria-current]{background:var(--ink);color:var(--field)}.chip[aria-current] b{color:inherit}.chip[aria-current] .pill.session{--c:var(--field)}
+.chip.on{overflow-wrap:anywhere}
+.pickers{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.pickers [aria-current] .icon{fill:var(--red);color:var(--red)}
+
+/* One song */
+.song-head{display:grid;grid-template:"cover text" 1fr "cover acts" auto/auto minmax(0,1fr);gap:16px 24px;padding-top:var(--card-pad)}
+.song-head .cover{grid-area:cover;border-radius:var(--r-card);box-shadow:0 8px 24px #0003}
+.song-id{grid-area:text;align-self:end;display:grid;gap:8px}.song-id h1{overflow-wrap:anywhere}.song-id .sub{white-space:normal}.facts a{color:var(--ink)}
+.moments{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.moments li{position:relative;display:grid;gap:2px;padding:28px 16px 0 0;--c:var(--soft)}
+.moments li::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)}
+.moments li:last-child::before{right:auto;width:16px}
+.moments li::after{content:"";position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;background:var(--c)}
+.moments .released{--c:var(--c-released)}.moments .surfaced{--c:var(--c-leaked)}
+.moments b{font:800 22px/1.1 var(--display)}.moments span{color:var(--soft);font-size:15px}
+.song-info{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;margin:0}
+.details dt{color:var(--soft);font-size:14px}.details dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.notes p{white-space:pre-line;overflow-wrap:anywhere}.notes p+p{margin-top:12px}
+@media(max-width:960px){.chip{min-height:44px}.facts a{display:inline-flex;align-items:center;min-height:44px;margin-block:-11px}}
+@media(max-width:760px){
+  .date-note{display:none}
+  .pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pickers .field select{width:100%}.pickers .btn{grid-column:1/-1}
+  .song-head{grid-template:"cover text" auto "acts acts" auto/112px minmax(0,1fr);gap:16px}.song-head .cover{width:112px;height:112px}.song-id{align-self:center}.song-id h1{font-size:32px}.song-head .acts .btn{flex:1}
+  .moments{grid-auto-flow:row}.moments li{padding:0 0 20px 32px}.moments li:last-child{padding-bottom:0}
+  .moments li::before,.moments li:last-child::before{left:7px;right:auto;top:4px;bottom:-4px;width:2px;height:auto}.moments li:last-child::before{display:none}.moments li::after{top:4px}
+  .song-info{grid-template-columns:minmax(0,1fr)}
+}

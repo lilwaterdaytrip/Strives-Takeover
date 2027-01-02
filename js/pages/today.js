@@ -29,15 +29,15 @@ export default async function today({ params }) {
   const step = n => { const x = new Date(2020, m - 1, d + n); go(x.getMonth() + 1, x.getDate()); };
   const hits = onDay(songs, m, d);
   const years = [...new Set(hits.map(x => x.year))];
-  const arrow = (dir, label, n) => h('button', { class: 'btn quiet square', type: 'button', 'aria-label': label, onclick: () => step(n) }, icon(dir));
+  const arrow = (dir, label, n) => h('button', { class: 'btn quiet square', type: 'button', id: `day-${dir}`, 'aria-label': label, onclick: () => step(n) }, icon(dir));
   const labelled = (name, control) => h('label', null, h('span', { class: 'sr' }, name), control);
   return { title: `${MONTHS[m - 1]} ${d}`, wall: hits[0]?.song.cover, node: h('div', { class: 'stack' },
     h('div', { class: 'day-head' },
       pageHead(`${MONTHS[m - 1]} ${d}`, hits.length ? `${plural(hits.length, 'thing')} happened on this day across ${plural(years.length, 'year')}.` : null),
       h('div', { class: 'daynav', role: 'group', 'aria-label': 'Choose a day' },
         arrow('left', 'Day before', -1),
-        labelled('Month', select(MONTHS.map((t, i) => [i + 1, t]), m, v => go(+v, d))),
-        labelled('Day', select(Array.from({ length: new Date(2020, m, 0).getDate() }, (_, i) => [i + 1, i + 1]), d, v => go(m, +v))),
+        labelled('Month', select(MONTHS.map((t, i) => [i + 1, t]), m, v => go(+v, d), 'month')),
+        labelled('Day', select(Array.from({ length: new Date(2020, m, 0).getDate() }, (_, i) => [i + 1, i + 1]), d, v => go(m, +v), 'day')),
         arrow('right', 'Day after', 1))),
     years.length ? years.map(y => {
       const of = hits.filter(x => x.year === y);

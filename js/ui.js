@@ -46,6 +46,7 @@ const ICONS = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
   heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z',
+  close: 'M18 6 6 18M6 6l12 12',
   left: 'm15 18-6-6 6-6', right: 'm9 18 6-6-6-6',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4',
   moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z'
@@ -113,8 +114,8 @@ export function pagedList(items, make, { step = 60, cls = 'songs' } = {}) {
 export const pageHead = (title, text, ...extra) => h('div', { class: 'page-head' }, h('h1', null, title), text && h('p', null, text), extra);
 export const empty = (title, text, ...actions) => h('div', { class: 'empty' }, h('h2', null, title), h('p', null, text), actions);
 export const field = (label, control) => h('label', { class: 'field' }, h('span', null, label), control);
-export function select(options, value, onchange) {
-  const el = h('select', { onchange: e => onchange(e.target.value) }, options.map(([v, t]) => h('option', { value: v }, t)));
+export function select(options, value, onchange, id) {
+  const el = h('select', { id, onchange: e => onchange(e.target.value) }, options.map(([v, t]) => h('option', { value: v }, t)));
   el.value = value;
   return el;
 }

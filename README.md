@@ -45,6 +45,8 @@ PW_DIR=/path/to/folder/ node tests/shot.mjs "#/" "#/songs"
 
 Add `--light` to check the light theme. Dark is the default.
 
+`node --test tests/songs.test.mjs` checks the song search, filters and sorting. It needs only Node.
+
 ### Credits
 
 Unofficial fan project, not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. The fonts, Big Shoulders and Atkinson Hyperlegible Next, are under the licences in `fonts/`.

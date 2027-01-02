@@ -67,7 +67,10 @@ async function render() {
     document.title = page.title ? `${page.title} | ${SITE_NAME}` : SITE_NAME;
     here.textContent = route[2] || page.title || '';
     setWall(page.wall);
+    // Changing a filter redraws the page: put keyboard focus back on the same control.
+    const held = !moved && main.contains(document.activeElement) && document.activeElement.id;
     main.replaceChildren(page.node);
+    if (held) document.getElementById(held)?.focus({ preventScroll: true });
   } catch (e) {
     if (mine !== run) return;
     console.error(e);
@@ -81,7 +84,11 @@ async function render() {
 }
 window.addEventListener('hashchange', render);
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
-document.getElementById('find').addEventListener('submit', e => { e.preventDefault(); location.hash = `#/songs?q=${encodeURIComponent(q.value.trim())}`; });
+document.getElementById('find').addEventListener('submit', e => { e.preventDefault();
+  const p = new URLSearchParams(/^#\/songs\?/.test(location.hash) ? location.hash.split('?')[1] : ''), v = q.value.trim();
+  v ? p.set('q', v) : p.delete('q');
+  location.hash = `#/songs${p.size ? `?${p}` : ''}`;
+});
 
 const root = document.documentElement;
 const themeBtn = document.getElementById('theme');
