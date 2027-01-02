@@ -14,7 +14,7 @@ export default async function song({ id }) {
   const [{ data: s }, all] = await Promise.all([get(`/songs/${encodeURIComponent(id)}`), catalogue().catch(() => null)]);
   const moments = Object.keys(KINDS).filter(k => s.dates?.[k]).map(k => [k, s.dates[k]])
     .sort(([, a], [, b]) => (a.date || '9').localeCompare(b.date || '9'));
-  const facts = [['Producers', names(s.credits?.producers)], ['Engineers', names(s.credits?.engineers)], ['Recorded at', place(s.location)], ['Project', s.projectName], ['Type', s.type],
+  const facts = [['Producers', names(s.credits?.producers)], ['Engineers', names(s.credits?.engineers)], ['Recorded at', place(s.location)], ['Project', s.projectName && (s.project ? h('a', { href: `#/albums/${encodeURIComponent(s.project)}` }, s.projectName) : s.projectName)], ['Type', s.type],
     ['Length', s.duration?.text], ['Tempo', s.bpm && `${s.bpm} BPM`], ['Key', s.key], ['Quality', QUALITY[s.quality] || s.quality?.toUpperCase()], ['Also known as', s.altTitles?.join(', ')]].filter(([, v]) => v);
   const rows = list => h('ul', { class: 'songs' }, list.map(v => songRow({ ...all?.byId.get(v.id), ...v }, { note: v.label || v.roleLabel })));
   const group = (title, list) => list?.length > 0 && h('section', { class: 'card' }, h('div', { class: 'head-row' }, h('h2', null, title)), rows(list));

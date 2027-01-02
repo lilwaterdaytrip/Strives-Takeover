@@ -45,7 +45,7 @@ PW_DIR=/path/to/folder/ node tests/shot.mjs "#/" "#/songs"
 
 Add `--light` to check the light theme. Dark is the default.
 
-`node --test tests/songs.test.mjs` checks the song search, filters and sorting. It needs only Node.
+`node --test tests/songs.test.mjs tests/albums.test.mjs` checks the song filters and the album list. It needs only Node.
 
 ### Credits
 
