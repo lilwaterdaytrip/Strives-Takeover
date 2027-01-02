@@ -98,7 +98,7 @@
   let rootName = '', dir = null, granted = false, mine = new Map(), sort = W.store.get('files.sort', 'name');
   let busy = '', note = '', job = 0, checked = false, noPicker = false, joined = '';
   class Local { constructor(o) { Object.assign(this, o); } get id() { return 'local:' + this.p; } get title() { return this.n; } get sub() { return slashes(this.d) || rootName; } load() { return fileOf(this); } }
-  class Cloud { constructor(o) { Object.assign(this, o); } get title() { return this.n; } get sub() { return slashes(this.d) || 'My comp'; } load(p) { return W.comp.load(this.f, p); } }
+  class Cloud { constructor(o) { Object.assign(this, o); } get title() { return this.n; } get sub() { return slashes(this.d) || 'My comp'; } get cf() { return this.f; } load(p, part) { return W.comp.load(this.f, p, part); } }
   const same = (a, b) => a === b || (!!a && !!b && a.id === b.id);
   let ui = null; // the page, while it is on screen
   const onchange = new Set();
@@ -288,10 +288,10 @@
   function fetchTrack(t, on) { // one download per track, shared by playing and preloading; three finished ones are kept
     const id = t.id, had = cache.get(id); if (had) { cache.delete(id); cache.set(id, had); return Promise.resolve(had); }
     const busy = loads.get(id); if (busy && !busy.dead) { busy.on = on; if (busy.p) on?.(busy.p); return busy.promise; }
-    const e = {on, p:0, dead:false}; loads.set(id, e);
+    const e = {on, p:0, dead:false, got:[], part:null}; loads.set(id, e);
     return e.promise = (async () => {
       try {
-        let b = await t.load(p => { if (e.dead || !needed(id)) { e.dead = true; throw new DOMException('', 'AbortError'); } e.p = p; e.on?.(p); }); // throwing stops a download nobody is waiting for
+        let b = await t.load(p => { if (e.dead || !needed(id)) { e.dead = true; throw new DOMException('', 'AbortError'); } e.p = p; e.on?.(p); }, (i, piece) => { e.got[i] = piece; e.part?.(); }); // throwing stops a download nobody is waiting for
         if (!b.type && MIME[t.ext]) b = b.slice(0, b.size, MIME[t.ext]);
         if (needed(id)) { cache.set(id, b); for (const k of cache.keys()) { if (cache.size <= 3) break; if (k !== cur?.id) cache.delete(k); } }
         return b;
@@ -299,17 +299,71 @@
     })();
   }
   const changed = () => { ui?.rows(); heard.forEach(fn => { try { fn(cur); } catch (e) { console.error(e); } }); };
-  function unload() { const old = url; url = ''; audio.pause(); if (audio.hasAttribute('src')) { audio.removeAttribute('src'); audio.load(); } if (old) URL.revokeObjectURL(old); }
+
+  /* ---------- playing before the download is done ---------- */
+  // An mp3 is fed to the browser piece by piece, starting from a small first read. A wav can't be fed that way, so its first 4 MB
+  // play as a short file of their own and the whole one takes over at the same spot. st.want is a seek waiting for the full file.
+  const MB = 1048576, FEED = !!window.MediaSource?.isTypeSupported?.('audio/mpeg'); let stream = null;
+  const span = () => stream?.secs || audio.duration;
+  const point = src => { const old = url; url = URL.createObjectURL(src); audio.src = url; if (old) URL.revokeObjectURL(old); };
+  function whole(sec) { // carry on from the finished download
+    const go = loading ? wants : !audio.paused, b = stream.blob; stream = null; loading = false; told = ''; point(b); if (sec > 0) audio.currentTime = sec; if (go) start(); paintBar(); changed();
+  }
+  function hold(sec) { const st = stream; if (st.blob) { st.want = sec; return whole(sec); } if (st.dead) return failed(st.dead); if (!loading) wants = !audio.paused || audio.ended; st.want = sec; loading = true; told = 'Loading'; audio.pause(); paintBar(); }
+  function seekTo(sec) {
+    const st = stream; if (!st) { audio.currentTime = sec; return; }
+    let has = !!st.limit && sec < st.limit-.3; if (st.sb) for (let i = 0, b = st.sb.buffered; i < b.length; i++) if (sec >= b.start(i) && sec < b.end(i)-.3) has = true;
+    if (has && st.want == null) { audio.currentTime = sec; feed(); } else hold(sec);
+  }
+  async function feed() { // keeps about 90 seconds ready, and lets go of what has played, so a long song never fills the browser's buffer
+    const st = stream; if (!st?.sb || st.feeding || st.full) return; st.feeding = true; const sb = st.sb, settled = () => new Promise((ok, no) => { sb.onupdateend = ok; sb.onerror = no; });
+    try {
+      while (st === stream && !st.full) {
+        const now = audio.currentTime, b = sb.buffered; if (b.length && b.end(b.length-1)-now > 90) break;
+        let d = st.head; st.head = null;
+        if (!d) { const i = Math.floor(st.at/MB), from = st.at-i*MB, p = st.blob ? st.blob.slice(st.at, st.at+MB/2) : st.load.got[i]?.slice(from, from+MB/2);
+          if (!p?.size) { if (st.blob) { st.full = true; if (st.src.readyState === 'open') st.src.endOfStream(); } break; }
+          d = new Uint8Array(await p.arrayBuffer()); if (st !== stream) return; }
+        if (b.length && b.start(0) < now-40) { const s = settled(); sb.remove(0, now-20); await s; if (st !== stream) return; }
+        const s = settled(); sb.appendBuffer(d); await s; st.at += d.length;
+      }
+    } catch { if (st === stream) hold(audio.currentTime); } finally { st.feeding = false; }
+  }
+  async function streamMp3(t, first, on) {
+    const st = stream = {secs:first.secs, at:first.at, head:first.b, blob:null, want:null}, src = st.src = new MediaSource(), open = new Promise(r => src.addEventListener('sourceopen', r, {once:true}));
+    point(src); loading = false; told = ''; session();
+    fetchTrack(t, on).then(b => { st.blob = b; if (st !== stream) return; st.want == null ? feed() : whole(st.want); }, e => { if (st !== stream) return; st.dead = e.name; if (st.want != null || audio.readyState < 3) failed(e.name); });
+    st.load = loads.get(t.id) || {got:[]}; st.load.part = feed;
+    await open; if (st !== stream) return;
+    st.sb = src.addSourceBuffer('audio/mpeg'); if (st.secs) src.duration = st.secs; feed(); if (wants) start(); paintBar(); changed();
+  }
+  async function wavStart(t, my, slow) { // true once the opening is playing
+    const got = loads.get(t.id)?.got; if (stream || !got || ![0,1,2,3].every(i => got[i]) || t.cf.size < 8*MB) return;
+    const st = {secs:0, limit:0, blob:null, want:null}, b = await new Blob(got.slice(0, 4)).arrayBuffer(), d = new DataView(b), tag = i => String.fromCharCode(d.getUint8(i), d.getUint8(i+1), d.getUint8(i+2), d.getUint8(i+3));
+    if (my !== turn || stream || cache.has(t.id) || tag(0) !== 'RIFF') return; let rate = 0, block = 1;
+    for (let at = 12; at+8 < b.byteLength;) { const n = d.getUint32(at+4, true), id = tag(at);
+      if (id === 'fmt ') { rate = d.getUint32(at+16, true); block = d.getUint16(at+20, true) || 1; }
+      if (id === 'data') { if (!rate) return; const real = Math.min(n, t.cf.size-at-8), have = Math.floor((b.byteLength-at-8)/block)*block; if (have >= real) return;
+        d.setUint32(at+4, have, true); d.setUint32(4, at+have, true); st.secs = real/rate; st.limit = have/rate;
+        clearTimeout(slow); stream = st; loading = false; told = ''; point(new Blob([b.slice(0, at+8+have)], {type:'audio/wav'})); session(); if (wants) start(); paintBar(); changed(); return; }
+      at += 8+n+(n&1); }
+  }
+
+  function unload() { stream = null; const old = url; url = ''; audio.pause(); if (audio.hasAttribute('src')) { audio.removeAttribute('src'); audio.load(); } if (old) URL.revokeObjectURL(old); }
   function start() { audio.play().catch(e => { if (e.name === 'NotAllowedError') { told = 'Press play to start'; paintBar(); } }); } // bad files are caught by the error event
 
   async function play(t) {
-    const my = ++turn; cur = t; told = err = aheadId = ''; loading = false; wants = true; showBar(); paintBar(); changed();
+    const my = ++turn; cur = t; stream = null; told = err = aheadId = ''; loading = false; wants = true; showBar(); paintBar(); changed();
     if (t.ok === false) return failed('NotSupportedError');
     const slow = setTimeout(() => { if (my !== turn) return; loading = true; told ||= 'Loading'; unload(); paintBar(); }, 120); // local files are ready sooner than this
-    let b;
-    try { b = await fetchTrack(t, p => { if (my !== turn) return; const now = `Loading ${Math.round(p * 100)}%`; if (now !== told) { told = now; if (loading) bar.sub.textContent = told; } }); }
-    catch (e) { clearTimeout(slow); if (my === turn) failed(e.name); return; }
+    const on = p => { if (my !== turn || (stream && !loading)) return; const now = `Loading ${Math.round(p * 100)}%`; if (now !== told) { told = now; if (loading) bar.sub.textContent = told; } };
+    let b; const ext = t.cf && !cache.has(t.id) ? t.ext : '';
+    try {
+      if (ext === 'mp3' && FEED) { const first = await W.comp.first(t.cf).catch(() => null); if (my !== turn) { clearTimeout(slow); return; } if (first && !cache.has(t.id)) { clearTimeout(slow); return void await streamMp3(t, first, on); } }
+      const job = fetchTrack(t, on); if (ext === 'wav') { const e = loads.get(t.id); if (e) { e.part = () => wavStart(t, my, slow); e.part(); } } b = await job;
+    } catch (e) { clearTimeout(slow); if (my !== turn) return; if (stream) { stream.dead = e.name; if (stream.want != null) failed(e.name); return; } return void failed(e.name); }
     clearTimeout(slow); if (my !== turn) return;
+    if (stream) { stream.blob = b; return whole(stream.want ?? audio.currentTime); }
     loading = false; told = ''; const old = url; url = URL.createObjectURL(b); audio.src = url; if (old) URL.revokeObjectURL(old);
     session(); if (wants) start(); paintBar(); changed();
   }
@@ -343,13 +397,13 @@
   }
   function step(by, auto) {
     if (!cur) return;
-    if (by < 0 && audio.currentTime > 3) { audio.currentTime = 0; return; }
+    if (by < 0 && audio.currentTime > 3) { seekTo(0); return; }
     const n = pick(by, auto); if (!n) return paintBar();
     if (shuffle) bagAt = n.i;
-    if (same(n.t, cur) && url) { audio.currentTime = 0; start(); } else play(n.t);
+    if (same(n.t, cur) && url) { seekTo(0); if (!loading) start(); } else play(n.t);
   }
   function ahead() { // five seconds in, get the next one ready
-    if (aheadId || audio.currentTime < 5 || repeat === 'one' || !url) return;
+    if (aheadId || (stream && !stream.blob) || audio.currentTime < 5 || repeat === 'one' || !url) return;
     const n = pick(1, true); aheadId = n && !same(n.t, cur) ? n.t.id : 'none';
     if (aheadId !== 'none') fetchTrack(n.t).catch(() => {});
   }
@@ -361,10 +415,10 @@
     ms.metadata = new MediaMetadata({title:cur.title, artist:cur.song ? 'Juice WRLD' : cur.sub || '', album:cur.song?.project?.name || cur.sub || ''});
     const t = cur, m = ms.metadata; if (t.song) W.coverArt?.(t.song).then(u => { if (u && cur === t && ms.metadata === m) m.artwork = [{src:u, sizes:'640x640', type:'image/webp'}]; });
   }
-  function where() { try { if (isFinite(audio.duration) && audio.duration > 0) ms?.setPositionState?.({duration:audio.duration, position:Math.min(audio.currentTime, audio.duration), playbackRate:1}); } catch {} }
+  function where() { try { const d = span(); if (isFinite(d) && d > 0) ms?.setPositionState?.({duration:d, position:Math.min(audio.currentTime, d), playbackRate:1}); } catch {} }
   function handlers() {
     if (!ms) return;
-    const on = {play:toggle, pause:() => audio.pause(), previoustrack:() => step(-1), nexttrack:() => step(1), seekto:d => { audio.currentTime = d.seekTime; }, seekbackward:d => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); }, seekforward:d => { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (d.seekOffset || 10)); }};
+    const on = {play:toggle, pause:() => audio.pause(), previoustrack:() => step(-1), nexttrack:() => step(1), seekto:d => seekTo(d.seekTime), seekbackward:d => seekTo(Math.max(0, audio.currentTime - (d.seekOffset || 10))), seekforward:d => seekTo(Math.min(span() || 0, audio.currentTime + (d.seekOffset || 10)))};
     for (const k in on) try { ms.setActionHandler(k, on[k]); } catch {}
   }
 
@@ -386,7 +440,7 @@
       else if (k === 'repeat') { repeat = {off:'all', all:'one', one:'off'}[repeat] || 'off'; aheadId = ''; W.store.set('files.repeat', repeat); modes(); }
     });
     bar.seek.addEventListener('input', () => { seeking = true; fill(bar.seek); bar.t0.textContent = W.time(+bar.seek.value) || '0:00'; });
-    bar.seek.addEventListener('change', () => { seeking = false; audio.currentTime = +bar.seek.value; where(); });
+    bar.seek.addEventListener('change', () => { seeking = false; seekTo(+bar.seek.value); where(); });
     for (const e of ['pointerup', 'pointercancel', 'blur']) bar.seek.addEventListener(e, () => setTimeout(() => { seeking = false; })); // dragging back to where it started sends no change event
     bar.vol.value = Math.round(audio.volume * 100); fill(bar.vol);
     bar.vol.addEventListener('input', () => { audio.volume = bar.vol.value / 100; fill(bar.vol); });
@@ -413,17 +467,19 @@
     if (ms) ms.playbackState = audio.paused ? 'paused' : 'playing';
   }
   function tick(force) {
-    const now = performance.now(); if (!bar || seeking || (force !== true && (now - lastTick < 230 || document.hidden))) return; lastTick = now - lastTick < 500 ? lastTick + 250 : now; // averages 4 a second at most
+    const now = performance.now(); if (!bar || seeking || stream?.want != null || (force !== true && (now - lastTick < 230 || document.hidden))) return; lastTick = now - lastTick < 500 ? lastTick + 250 : now; // averages 4 a second at most
     bar.seek.value = audio.currentTime; fill(bar.seek); bar.t0.textContent = W.time(audio.currentTime) || '0:00';
     bar.seek.setAttribute('aria-valuetext', bar.t0.textContent);
   }
-  audio.addEventListener('timeupdate', () => { ahead(); tick(); });
-  audio.addEventListener('error', () => { if (url) failed('NotSupportedError'); });
+  audio.addEventListener('timeupdate', () => { ahead(); tick(); feed(); });
+  audio.addEventListener('waiting', () => { if (!stream || loading) return; if (stream.dead) return failed(stream.dead); told = 'Loading'; paintBar(); }); // the music caught up with the download
+  audio.addEventListener('playing', () => { if (told === 'Loading' && !loading) { told = ''; paintBar(); } });
+  audio.addEventListener('error', () => { if (!url) return; stream ? hold(audio.currentTime) : failed('NotSupportedError'); });
   audio.addEventListener('seeked', () => { tick(true); where(); });
-  audio.addEventListener('durationchange', () => { const d = audio.duration, ok = isFinite(d) && d > 0; bar.seek.disabled = !ok; bar.seek.max = ok ? Math.ceil(d) : 1; bar.t1.textContent = ok ? W.time(d) || '0:00' : '0:00'; tick(true); where(); });
+  audio.addEventListener('durationchange', () => { const d = span(), ok = isFinite(d) && d > 0; bar.seek.disabled = !ok; bar.seek.max = ok ? Math.ceil(d) : 1; bar.t1.textContent = ok ? W.time(d) || '0:00' : '0:00'; tick(true); where(); });
   audio.addEventListener('emptied', () => tick(true));
   for (const e of ['play', 'pause']) audio.addEventListener(e, () => { if (e === 'play' && told) { told = ''; paintBar(); } playing(); changed(); });
-  audio.addEventListener('ended', () => { if (repeat === 'one') { audio.currentTime = 0; start(); } else step(1, true); });
+  audio.addEventListener('ended', () => { if (stream?.limit) return hold(audio.currentTime); if (repeat === 'one') { seekTo(0); if (!loading) start(); } else step(1, true); });
   document.addEventListener('keydown', e => {
     if (e.key !== ' ' || !cur || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.target.closest?.('input:not([type=range]),select,textarea,button,summary,[contenteditable],[role=button]')) return;

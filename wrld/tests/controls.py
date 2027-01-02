@@ -53,11 +53,11 @@ def load(br):
     pg.evaluate('net.log=[]');pg.wait_for_timeout(300);ok('next not fetched before 5s',pg.evaluate('net.log.length')==0);to(pg,6);pg.wait_for_timeout(1900);n=pg.evaluate('net.log.length');ok('next fetched early',n==3,n)
     press(pg,'next');playing(pg);ok('early one used',now(pg)==L[1] and pg.evaluate('net.log.length')==n)
     to(pg,6);pg.wait_for_timeout(1700);a=pg.evaluate('net.log.length');press(pg,'shuffle');pg.wait_for_timeout(1900);ok('turning on shuffle fetches the new next',pg.evaluate('net.log.length')>a);press(pg,'shuffle')
-    pg.evaluate('net.log=[];net.delay=150');press(pg,'next');[press(pg,'next') for _ in range(4)];w=now(pg);pg.wait_for_timeout(900);ok('fast skipping lands on the last one',now(pg)==w and not pg.evaluate('au.paused'),w)
+    pg.evaluate('net.log=[];net.delay=150');press(pg,'next');[press(pg,'next') for _ in range(4)];w=now(pg);pg.wait_for_function("!au.paused&&au.currentTime>0&&!document.querySelector('.f-sub').textContent.includes('Load')");pg.wait_for_timeout(500);ok('fast skipping lands on the last one',now(pg)==w and not pg.evaluate('au.paused'),w)
     pg.fill('.f-q','sample song 66 v1');pg.wait_for_function("[...document.querySelectorAll('.f-row')].filter(r=>r.style.display!='none').every(r=>r.textContent.includes('66'))");L=pg.evaluate(ROWS) # none of these are downloaded yet
     pg.evaluate('net.fail=true;net.delay=0');row(pg,L[-1]);pg.wait_for_selector('.f-bad',timeout=9000);ok('failure message',True,pg.inner_text('.f-fail span'));pg.screenshot(path=OUT+'c-fail.png')
     pg.evaluate('net.fail=false');pg.click('.f-fail button');playing(pg);ok('try again works',now(pg)==L[-1] and pg.locator('.f-bad').count()==0)
-    pg.evaluate('net.delay=300');row(pg,L[3]);pg.wait_for_timeout(300);press(pg,'play');pg.wait_for_timeout(1600);ok('pausing while it loads keeps it paused',pg.evaluate('au.paused&&!!au.src'))
+    pg.evaluate('net.delay=300');row(pg,L[3]);pg.wait_for_timeout(300);press(pg,'play');pg.wait_for_function('!!au.src');pg.wait_for_timeout(500);ok('pausing while it loads keeps it paused',pg.evaluate('au.paused&&!!au.src'))
 def save(br):
     pg=page(br);connect(pg,'protools');pg.evaluate('net.delay=250')
     with pg.expect_download() as d:
@@ -83,15 +83,24 @@ def link(br,w=1280,h=860): # connected, with the page left on Songs
     pg=page(br,w,h);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300);return pg
 def go(pg,r):pg.evaluate('r=>{location.hash=r}',r);pg.wait_for_timeout(300)
 def pages(br):
-    pg=link(br);R='''[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,d.querySelector('b').textContent])''';want=pg.evaluate("W.all.length");seen={}
-    for y in(0,300,900,2500,2300,1500,0,30000,29000,99999,0):
+    pg=link(br);R='''[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,d.querySelector('b,h2').textContent])''';want=pg.evaluate("parseFloat(document.querySelector('#s-list').style.height)/64");seen={}
+    for y in(0,300,900,2500,2300,1500,0,30000,29000,9999999,0):
         pg.evaluate('y=>scrollTo(0,y)',y);pg.wait_for_timeout(60);q=pg.evaluate(R);good=[i for i,_ in q]==list(range(int(q[0][0]),int(q[0][0])+len(q))) and all(seen.setdefault(i,t)==t for i,t in q)
         if not good:ok(f'song rows at {y}',False,q[:3])
+    z=pg.evaluate('''()=>{const o=[...new Set(W.comp.files.filter(f=>f.kind==='song').map(f=>f.era))].map(c=>W.eras.findIndex(e=>e.code===c)).sort((a,b)=>a-b).map(i=>W.eras[i].name);const h=[],sizes=[];let y=0;return {eras:o,files:W.comp.files.filter(f=>f.kind==='song').length}}''');pg.evaluate('scrollTo(0,0)');heads=[];names={}
+    for y in range(0,int(want*64)+900,900):
+        pg.evaluate('y=>scrollTo(0,y)',y);pg.wait_for_timeout(25);names.update(dict(pg.evaluate("[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,(d.querySelector('h2')?'#':'')+(d.querySelector('b')||d.querySelector('h2').firstChild).textContent.trim()])")))
+    flat=[names[i] for i in range(int(want))];groups=[]
+    for t in flat:groups.append([t[1:]]) if t[0]=='#' else groups[-1].append(t)
+    ok('every song file is listed, by era',[g[0] for g in groups]==z['eras'] and sum(len(g)-1 for g in groups)==z['files'],[z['files'],[(g[0],len(g)-1) for g in groups]])
+    srt=pg.evaluate("g=>g.every(a=>{const c=new Intl.Collator('en',{numeric:true,sensitivity:'base'});return a.slice(1).every((t,i,l)=>!i||c.compare(l[i-1],t)<=0)})",groups);ok('A to Z inside each era',srt);ok('versions are separate rows with the version in the name','Floating (v1.1)' in flat and 'Floating (v1.2)' in flat);pg.evaluate('scrollTo(0,0)');pg.wait_for_timeout(100);pg.screenshot(path=OUT+'l-songs.png')
+    for k in('og','session','inst','all','song'):pg.select_option('#s-kind',k);pg.wait_for_timeout(80);print('   ',k,pg.inner_text('#s-n'))
+    pg.locator('#s-list .s-go').nth(2).click();pg.wait_for_timeout(700);ok('a row plays that file',now(pg)==pg.evaluate("document.querySelectorAll('#s-list .s-go')[2].closest('div').querySelector('b').textContent"),now(pg))
     ok('song rows stay in order while scrolling',len(seen)>100 and max(seen)==want-1,len(seen))
     q=pg.evaluate("[W.all.length,W.line.length,W.all.every(s=>s.files.length),W.known.length]");ok('lists hold only comp songs',q[2] and q[0]==q[1]<q[3],q)
     pg.click('#s-play');playing(pg);ok('play the song list',bool(now(pg)),now(pg))
     go(pg,'home');ok('home counts the comp',f"{q[0]:,} songs" in pg.inner_text('.key'));pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
-    go(pg,'era-goodbye');pg.click('#e-play');pg.wait_for_timeout(500);ok('play an era',bool(now(pg)),now(pg));ok('rows show era and versions','version' in pg.inner_text('#page'))
+    go(pg,'era-goodbye');pg.click('#e-play');pg.wait_for_timeout(500);ok('play an era',bool(now(pg)),now(pg));t=pg.evaluate("[...document.querySelectorAll('.cols b')].map(b=>b.textContent)");ok('era page lists each file','Lucid Dreams (v2)' in t and 'Lucid Dreams' in t,len(t))
     go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'))
     go(pg,'connect');ok('missing official songs are listed','not found in your comp' in pg.inner_text('#page'));x=pg.evaluate("W.known.find(s=>!s.files.length).id");go(pg,'song-'+x);ok('their links still open',pg.locator('#play').is_hidden() and len(pg.inner_text('h1'))>0)
     for r in('home','songs','eras','era-posthumous','people','song-floating','games'):go(pg,r);n=pg.evaluate("document.documentElement.scrollWidth-innerWidth");n>0 and ok('overflow '+r,False,n)
@@ -138,7 +147,7 @@ def lengths(br): # mp3s the facts don't cover: the length comes from the file's 
             i=int(u[-1]);iv=b'012345678901';e=iv+AESGCM(FK.encode()).encrypt(iv,b[i<<20:(i+1)<<20],None);g=r.request.headers.get('range');seen.append(g)
             if g and ranged:x,y=map(int,g[6:].split('-'));return r.fulfill(status=206,body=e[x:y+1],headers=H)
             r.fulfill(body=e,headers=H)
-        pg=page(br);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected')
+        pg=page(br);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function("W.comp.connected&&location.hash==='#songs'");pg.wait_for_timeout(200)
         for n,(_,want) in cases.items():
             i=pg.evaluate("n=>W.all.find(s=>s.title==n).id",n[:-4]);go(pg,'song-'+i);pg.wait_for_function("!document.querySelector('#s-len').textContent.startsWith('About')",timeout=5000);got=pg.inner_text('#s-len');ok(f"{n} {'by range' if ranged else 'range ignored'}",got==want,got)
         if ranged:
@@ -203,6 +212,28 @@ def artspeed(br): # every song has a cover, 200 different ones; run alone, with 
         for rate,lim in((1,17),(4,34)):
             c.send('Emulation.setCPUThrottlingRate',{'rate':rate});pg.evaluate('scrollTo(0,0)');pg.wait_for_timeout(500);q=pg.evaluate(JS,240);n=pg.evaluate("document.querySelectorAll('img.sleeve').length");ok(f'{r} with covers, cpu {rate}x slower',q['p95']<lim and q['long']<=(rate>1)*2 and n>10,[q,n])
     print('ms at 4x',{r:pg.evaluate("r=>{location.hash=r;const t=performance.now();W.route();document.body.offsetHeight;return Math.round(performance.now()-t)}",r) for r in('home','songs','era-goodbye','play-blind')});go(pg,'home');pg.wait_for_timeout(500);pg.screenshot(path=OUT+'v-home.png')
+def stream(br,wav=False): # plays before the download is done. Pieces are the real 1 MB size and arrive late on purpose
+    fr=bytes([255,0xFB,0xE0,0])+bytes(1040);ss=lambda n:bytes([n>>21&127,n>>14&127,n>>7&127,n&127]);mp=lambda secs,tag=0:(b'ID3\x03\0\0'+ss(tag)+bytes(tag) if tag else b'')+fr*round(secs*44100/1152)
+    w=io.BytesIO();x=wave.open(w,'wb');x.setparams((2,2,44100,0,'NONE',''));x.writeframes(bytes(176400*136));x.close();data={}
+    for n,b in(('Early Song.mp3',mp(200,900_000)),('Early Two.mp3',mp(60)),('Early Long.mp3',mp(600)),('Early Wave.wav',w.getvalue())):f(Un+ER[3],n,len(b));files[-1]['chunks']=-(-len(b)>>20);data[files[-1]['uuid']]=b
+    sealed={}
+    def serve(r):
+        u=r.request.url.split('/');b=data.get(u[-2])
+        if b is None:return egest(r)
+        i=int(u[-1]);iv=b'012345678901';k=(u[-2],i);e=sealed.get(k) or sealed.setdefault(k,iv+AESGCM(FK.encode()).encrypt(iv,b[i<<20:(i+1)<<20],None));g=r.request.headers.get('range')
+        if g:x,y=map(int,g[6:].split('-'));e=e[x:y+1]
+        r.fulfill(status=206 if g else 200,body=e,headers=H)
+    pg=page(br);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);connect(pg,'early');pg.wait_for_function('!W.comp.msg',timeout=40000)
+    bar="[...document.querySelectorAll('.f-t0,.f-t1')].map(e=>e.textContent)";seekbar=lambda v:pg.evaluate("v=>{const r=document.querySelector('.f-seek input');r.value=v;r.dispatchEvent(new Event('input'));r.dispatchEvent(new Event('change'))}",v);full="()=>!au.src||net.log.length"
+    if wav:return streamwav_(pg,bar,seekbar)
+    pg.evaluate('net.log=[];net.delay=700;window.T0=performance.now()');row(pg,'Early Song');pg.wait_for_function('!au.paused&&au.currentTime>0');ms=pg.evaluate('Math.round(performance.now()-T0)');ok('mp3 starts long before the download ends (5.6 s at least)',ms<1500,f'{ms} ms');pg.wait_for_timeout(300);ok('length is right from the start',pg.evaluate(bar)[1]=='3:19',pg.evaluate(bar))
+    seekbar(150);pg.wait_for_timeout(200);ok('seeking past the download waits',pg.evaluate('au.paused') and 'Loading' in pg.inner_text('.f-sub') and pg.evaluate(bar)[0]=='2:30',[pg.inner_text('.f-sub'),pg.evaluate(bar)]);pg.wait_for_function('!au.paused&&au.currentTime>150',timeout=12000);ok('then plays from there',pg.evaluate('au.currentTime')<153 and 'Loading' not in pg.inner_text('.f-sub'));seekbar(20);pg.wait_for_timeout(400);t=pg.evaluate('[au.currentTime,au.paused]');ok('seeking back',19<t[0]<22 and not t[1],t)
+    pg.evaluate('net.delay=250');row(pg,'Early Two');pg.wait_for_function('!au.paused&&au.duration<70&&au.currentTime>1');pg.wait_for_timeout(1800);ok('keeps playing as it downloads',pg.evaluate('au.currentTime')>2.5);seekbar(58.5);pg.wait_for_function("document.querySelector('.f-name').textContent!=='Early Two'",timeout=6000);ok('runs into the next song',True,now(pg))
+    row(pg,'Early Long');pg.wait_for_function('!au.paused&&au.currentTime>0');pg.wait_for_timeout(9000);t=pg.evaluate('[au.currentTime,au.paused,au.duration,au.buffered.length&&au.buffered.end(0)]');ok('ten minute song plays on',t[0]>8 and not t[1] and abs(t[2]-600)<1,t);press(pg,'play');pg.wait_for_timeout(100);seekbar(590);pg.wait_for_timeout(700);ok('far seek while paused stays paused',pg.evaluate('au.paused') and pg.evaluate(bar)[0]=='9:50',pg.evaluate(bar));press(pg,'play');pg.wait_for_function('!au.paused&&au.currentTime>590',timeout=5000);ok('and plays from there',True)
+def streamwav(br):stream(br,True)
+def streamwav_(pg,bar,seekbar):
+    pg.evaluate('net.delay=400;net.log=[];window.T0=performance.now()');row(pg,'Early Wave');pg.wait_for_function("document.querySelector('.f-name').textContent==='Early Wave'&&!au.paused&&au.currentTime>0&&au.duration<60",timeout=9000);ok('wav starts on its opening',True,pg.evaluate('Math.round(performance.now()-T0)+" ms, "+net.log.length+" of 23 pieces asked for"'));pg.wait_for_timeout(300);ok('wav shows its full length',pg.evaluate(bar)[1]=='2:16',pg.evaluate(bar));pg.wait_for_function('au.duration>130',timeout=25000);t=pg.evaluate('au.currentTime');pg.wait_for_timeout(500);ok('whole wav takes over in place',pg.evaluate('au.currentTime')>=t>1 and not pg.evaluate('au.paused'),t)
+    pg.reload();pg.wait_for_function('W.comp.connected');pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','early');pg.wait_for_timeout(300);pg.evaluate('net.delay=900;net.log=[]');row(pg,'Early Song');pg.wait_for_function('!au.paused&&au.currentTime>0');pg.evaluate('net.fail=true');seekbar(150);pg.wait_for_selector('.f-bad',timeout=12000);ok('lost connection says so',True,pg.inner_text('.f-fail span'));pg.evaluate('net.fail=false;net.delay=0');pg.click('.f-fail button');pg.wait_for_function('!au.paused&&au.currentTime>0');ok('try again works',True)
 def double(br): # index.html opened straight from the disk
     u=pathlib.Path(__file__).resolve().parent.parent.joinpath('index.html').as_uri();pg=page(br,url=u);ok('fonts load',pg.evaluate("document.fonts.ready.then(()=>[...document.fonts].map(f=>f.family+' '+f.status))"),pg.evaluate("[...document.fonts].map(f=>f.family+' '+f.status)"))
     connect(pg,'sample song 55');row(pg,'Sample');playing(pg);ok('connects and plays',True);pg.reload();pg.wait_for_function('W.comp.connected',timeout=8000);ok('comp remembered',True)
@@ -217,7 +248,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','games','lengths','covers','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','games','lengths','covers','stream','streamwav','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

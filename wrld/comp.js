@@ -38,11 +38,11 @@
   }
 
   const MIME = {mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',flac:'audio/flac',ogg:'audio/ogg',opus:'audio/ogg',aif:'audio/aiff',aiff:'audio/aiff',caf:'audio/x-caf',mp4:'video/mp4',mov:'video/quicktime',zip:'application/zip'};
-  async function load(file, onProgress) {
+  async function load(file, onProgress, onPart) { // onPart hands over each decrypted 1 MB piece as it lands
     const [id,,,, chunks, region, bucket, key, ver] = file.raw, parts = Array(chunks); let next = 0, done = 0;
     const k = await crypto.subtle.importKey('raw', ver === 3 ? unhex(key) : te.encode(key), 'AES-GCM', false, ['decrypt']);
     const one = async i => { for (let t = 0;; t++) { try { const r = await fetch(`${EGEST[t%2]}/${region}/${bucket}/${id}/${i}`); if (!r.ok) throw Error(r.status); const b = new Uint8Array(await r.arrayBuffer()); return await crypto.subtle.decrypt({name:'AES-GCM', iv:b.subarray(0,12)}, k, b.subarray(12)); } catch (e) { if (t >= 2) throw Error('Couldn’t get that file from Filen.'); await new Promise(r => setTimeout(r, 600*(t+1))); } } };
-    await Promise.all(Array.from({length:Math.min(6,chunks)}, async () => { while (next < chunks) { const i = next++; parts[i] = new Blob([await one(i)]); onProgress?.(++done/chunks); } }));
+    await Promise.all(Array.from({length:Math.min(6,chunks)}, async () => { while (next < chunks) { const i = next++; parts[i] = new Blob([await one(i)]); onPart?.(i, parts[i]); onProgress?.(++done/chunks); } }));
     return new Blob(parts, {type:MIME[file.name.split('.').pop().toLowerCase()] || ''});
   }
 
@@ -61,7 +61,7 @@
   }
   async function peek(file, at, n) { // GCM is counter mode underneath, so any stretch can be opened without the rest
     const key = file.raw[7], ver = file.raw[8], c = Math.floor(at/MB), off = at % MB, from = off - off%16, to = Math.min(off+n, MB), first = !from;
-    const b = await bytes(file, c, first ? 0 : 12+from, 11+to), iv = first ? b.slice(0,12) : ivs.get(file.id+c) || (await bytes(file, c, 0, 11)); if (first) ivs.set(file.id+c, iv);
+    const [b, far] = await Promise.all([bytes(file, c, first ? 0 : 12+from, 11+to), first ? null : ivs.get(file.id+c) || bytes(file, c, 0, 11)]), iv = first ? b.slice(0,12) : far; if (first) ivs.set(file.id+c, iv);
     const ctr = new Uint8Array(16); ctr.set(iv); new DataView(ctr.buffer).setUint32(12, 2 + from/16);
     const k = await crypto.subtle.importKey('raw', ver === 3 ? unhex(key) : te.encode(key), 'AES-CTR', false, ['decrypt']);
     return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CTR', counter:ctr, length:32}, k, first ? b.subarray(12) : b)).subarray(off-from);
@@ -71,28 +71,32 @@
     if (b[i] !== 255 || (b[i+1] & 0xE6) !== 0xE2) return null; const v = b[i+1]>>3 & 3, kbps = KBPS[v === 3 ? 0 : 1][b[i+2]>>4], hz = HZ[v]?.[b[i+2]>>2 & 3]; if (!kbps || !hz) return null;
     const per = v === 3 ? 1152 : 576, mono = b[i+3]>>6 === 3; return {kbps, hz, per, side:v === 3 ? (mono ? 17 : 32) : mono ? 9 : 17, size:Math.floor(per/8*kbps*1000/hz) + (b[i+2]>>1 & 1)};
   }
-  async function seconds(file) { // 0 when the file doesn't say
+  async function opening(file, want) { // the first bytes of sound, where they start, and how long the song is
     let b = await peek(file, 0, 4096), tag = 0;
     if (b[0] === 73 && b[1] === 68 && b[2] === 51) tag = (b[6]<<21 | b[7]<<14 | b[8]<<7 | b[9]) + (b[5] & 16 ? 20 : 10);
-    if (tag >= file.size) return 0;
-    b = tag < 2500 ? b.subarray(tag) : await peek(file, tag, 3000); ivs.delete(file.id+0); ivs.delete(file.id+Math.floor(tag/MB));
-    for (let i = 0; i+4 < b.length; i++) { const f = frame(b, i); if (!f || (i+f.size+4 < b.length && !frame(b, i+f.size))) continue;
+    if (tag >= file.size) return null;
+    if (want > 3000 || tag >= 2500) { b = await peek(file, tag, want); if (b.length < Math.min(want, file.size-tag)) { const more = await peek(file, tag+b.length, want-b.length), all = new Uint8Array(b.length+more.length); all.set(b); all.set(more, b.length); b = all; } } else b = b.subarray(tag);
+    ivs.delete(file.id+0); ivs.delete(file.id+Math.floor(tag/MB));
+    for (let i = 0; i+4 < b.length && i < 3000; i++) { const f = frame(b, i); if (!f || (i+f.size+4 < b.length && !frame(b, i+f.size))) continue;
       const d = new DataView(b.buffer, b.byteOffset, b.length), at = i+4+f.side, name = at+12 <= b.length ? td.decode(b.subarray(at, at+4)) : '';
-      if ((name === 'Xing' || name === 'Info') && d.getUint32(at+4) & 1) return d.getUint32(at+8)*f.per/f.hz;
-      if (i+54 <= b.length && td.decode(b.subarray(i+36, i+40)) === 'VBRI') return d.getUint32(i+50)*f.per/f.hz;
-      return (file.size-tag-i)/(f.kbps*125);
+      if ((name === 'Xing' || name === 'Info') && d.getUint32(at+4) & 1) return {secs:d.getUint32(at+8)*f.per/f.hz, at:tag+i, b:b.subarray(i)};
+      if (i+54 <= b.length && td.decode(b.subarray(i+36, i+40)) === 'VBRI') return {secs:d.getUint32(i+50)*f.per/f.hz, at:tag+i, b:b.subarray(i)};
+      return {secs:(file.size-tag-i)/(f.kbps*125), at:tag+i, b:b.subarray(i)};
     }
-    return 0;
+    return null;
   }
+  const seconds = async file => (await opening(file, 3000))?.secs || 0; // 0 when the file doesn't say
+  C.first = file => opening(file, 262144); // about six seconds of music, enough to start on
   const lenFile = s => { const ok = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), b = W.best?.(s); return ok(b) ? b : (s.files||[]).find(ok); }; // the version Play uses
   const setLen = (s, n) => { if (n) { s.len = Math.floor(n); s.est = false; } };
-  async function measure(s) { const f = s.est && lenFile(s); if (!f) return false; lens[f.id] ??= await seconds(f); setLen(s, lens[f.id]); return !s.est; }
+  async function measureFile(f) { lens[f.id] ??= await seconds(f); setLen(f, lens[f.id]); if (f.song?.est && lenFile(f.song) === f) setLen(f.song, lens[f.id]); }
+  async function measure(s) { const f = s.est && lenFile(s); if (!f) return false; await measureFile(f); return !s.est; }
   Object.assign(C, {peek, lenFile, idb});
   C.measure = s => measure(s).catch(() => false);
   async function measureAll() { // songs already read come from the saved list; the rest are read quietly, a few at a time
-    const run = ++lensRun, todo = W.all.filter(s => s.est && lens[lenFile(s)?.id] === undefined), total = todo.length; if (!total) return;
+    const run = ++lensRun, todo = C.files.filter(f => f.est && lens[f.id] === undefined), total = todo.length; if (!total) return;
     let n = 0, bad = 0, pct = -1; const keep = () => idb('readwrite', s => s.put(lens,'lens')).catch(() => {}), tell = () => W.onlens.forEach(f => { try { f(); } catch (e) { console.error(e); } });
-    await Promise.all(Array.from({length:6}, async () => { while (n < total && run === lensRun && bad < 12) { const s = todo[n++]; try { await measure(s); bad = 0; } catch { bad++; }
+    await Promise.all(Array.from({length:6}, async () => { while (n < total && run === lensRun && bad < 12) { const f = todo[n++]; try { await measureFile(f); bad = 0; } catch { bad++; }
       const p = Math.floor(n/total*100); if (p !== pct) { pct = p; say(`Reading song lengths, ${p}%`); } if (n % 150 === 0) { keep(); tell(); } } }));
     if (run !== lensRun) return; say(''); await keep(); tell();
   }
@@ -132,7 +136,7 @@
     let n = 0;
     for (const f of main) {
       if (++n % 400 === 0) await rest();
-      const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || /^0/.test(full) || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder;
+      const out = /1\. Released Disc/.test(f.dir), full = bare(f.name), cut = full.replace(/^\d{2} (?=\S)/,''), x = split(cut !== full && !byKey.has(key(full)) && (out || /^0/.test(full) || byKey.has(key(cut))) ? cut : full), k = key(x.title), folder = f.dir.split('/').slice(2).join('/').replace(/^\d+\.\s*/,''), e = eraOf(folder); f.ver = x.ver; f.label = x.title; f.out = out; f.from = folder; f.era = e;
       if (!k) continue;
       const have = byKey.get(k) || []; let s = have.find(h => h.era === e) || have[0];
       if (!s) { let id = W.slug(W.short(x.clean)) || 'song-'+n; while (ids.has(id)) id += '-2'; ids.add(id); const sh = W.short(x.clean) || x.clean;
@@ -153,6 +157,8 @@
       if (best) { best.files.push(f); f.song = best; } }
     n = 0; for (const s of all) { if (++n % 300 === 0) await rest(); if (s.files?.length) applyFacts(s); }
     for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
+    for (const f of files) { f.era ||= (f.kind === 'inst' ? '' : eraOf(f.dir)) || f.song?.era || '';
+      if (f.kind === 'song' && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
     C.files = files; return all;
   }
 

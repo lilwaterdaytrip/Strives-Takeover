@@ -74,24 +74,37 @@
   const NONE = {name:'Unreleased'};
 
   // ---- Songs: every one, only the rows on screen exist ----
-  const ROW = 64, sf = W.store.get('songs', {q:'', st:'', era:'', by:'rec'});
+  // Each file is its own row, with its version in the name. Without a comp the rows are the official songs.
+  const ROW = 64, sf = W.store.get('songs2', {q:'', st:'', era:'', by:'era', kind:'song'}), abc = new Intl.Collator('en', {numeric:true, sensitivity:'base'});
+  const KINDS = [['song','Songs'],['og','Original files'],['session','Studio sessions'],['inst','Instrumentals and stems'],['all','Every file']];
+  let items = [], sorted = new Map();
+  const restock = () => { sorted.clear(); items = full() ? W.comp.files.map(f => ({f, s:f.song, t:f.label, era:f.era, out:!!f.out, kind:f.kind})) : W.all.map(s => ({s, t:s.title, era:s.era, out:true, kind:'song'})); };
+  const eraNo = Object.fromEntries(W.eras.map((e, i) => [e.code, i])), place = x => eraNo[x.era] ?? 99;
+  const byEra = (a, b) => place(a)-place(b) || abc.compare(a.t, b.t);
+  const stockOf = kind => { if (!items.length) restock(); if (!sorted.has(kind)) sorted.set(kind, items.filter(x => kind === 'all' || x.kind === kind).sort(byEra)); return sorted.get(kind); }; // sorted once, then kept
+  const textOf = x => x.text ??= W.norm([x.t, ...(x.s ? [x.s.title, ...x.s.prod, ...(x.s.studios||[]), ...(x.s.eng||[]), ...(x.s.keys||[])] : [])].join(' '));
+  const lenOf = x => x.f ? x.f.len || 0 : x.s.len;
+  W.onfull?.add(restock);
+  const fileRow = (x, right) => `<${x.s ? `a href="#song-${x.s.id}"` : 'div'} class="row">${sleeve(x.s || {id:'f-'+x.f.id, recEra:x.era || 'GBGR'})}<span class="t"><b>${esc(x.t)}</b><small>${x.f?.ver ? `<span class="s-ver">${esc(x.f.ver)}, </span>` : ''}${esc(x.s?.prod.slice(0,3).join(', ') || (x.f ? x.f.dir.split('/').pop().replace(/^\d+\.\s*/,'') : 'Producer unknown'))}</small></span><span class="n">${right}</span></${x.s ? 'a' : 'div'}>`;
   W.page('songs', {grows:true, title:'Songs', render(root) {
     paint('GBGR'); const opt = (v, t, c) => `<option value="${v}"${v===c?' selected':''}>${esc(t)}</option>`;
-    root.innerHTML = `<div class="sh"><h1>Songs</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}"><select class="field" id="s-st" aria-label="Status">${[['','Released and unreleased'],['released','Released'],['un','Unreleased']].map(o => opt(o[0],o[1],sf.st)).join('')}</select><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select><select class="field" id="s-by" aria-label="Sort">${[['rec','Recorded, oldest first'],['new','Newest release'],['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play these songs</button></div>' : ''}<div id="s-list"></div>`;
+    root.innerHTML = `<div class="sh"><h1>Songs</h1><p id="s-n" role="status"></p></div><div class="sbar"><input class="field" id="s-q" type="search" placeholder="Song, producer, studio or engineer" aria-label="Find a song, producer, studio or engineer" value="${esc(sf.q)}"><select class="field" id="s-st" aria-label="Status">${[['','Released or not'],['released','Released'],['un','Unreleased']].map(o => opt(o[0],o[1],sf.st)).join('')}</select><select class="field" id="s-era" aria-label="Era">${opt('','Every era',sf.era)}${W.eras.map(e => opt(e.code,e.name,sf.era)).join('')}</select>${full() ? `<select class="field" id="s-kind" aria-label="Kind of file">${KINDS.map(o => opt(o[0],o[1],sf.kind)).join('')}</select>` : ''}<select class="field" id="s-by" aria-label="Sort">${[['era','By era, A to Z'],['rec','Recorded, oldest first'],['new','Newest release'],['az','A to Z'],['len','Longest first']].map(o => opt(o[0],o[1],sf.by)).join('')}</select></div><p><b id="full-note">${W.full.note()}</b>${W.comp.connected ? '' : ' <a href="#connect">Connect your comp</a> to see every song.'}</p>${full() ? '<div class="acts" style="margin-bottom:14px"><button class="btn" type="button" id="s-play">Play this list</button></div>' : ''}<div id="s-list"></div>`;
     const $ = i => root.querySelector('#'+i), box = $('s-list'); let L = [], from = -1, to = -1, raf = 0;
-    const text = new Map(W.all.map(s => [s, W.norm([s.title, ...s.prod, ...(s.studios||[]), ...(s.eng||[])].join(' ')) + ' ' + (s.keys||[]).join(' ')]));
-    const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), sorts = {rec:(a,b) => (!a.rec)-(!b.rec) || (pad(a.rec) < pad(b.rec) ? -1 : 1), new:(a,b) => last(a) > last(b) ? -1 : 1, az:(a,b) => a.short.localeCompare(b.short), len:(a,b) => b.len-a.len};
-    const right = s => `<span class="st">${LABEL[s.status]}</span> ${time(s.len)}`;
-    function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = Math.max(0, v0-8), b = Math.min(L.length, v1+8), html = (i, j) => L.slice(i, j).map((s, n) => `<div style="transform:translateY(${(i+n)*ROW}px)">${row(s, right(s))}</div>`).join('');
+    const pad = d => (d||'').padEnd(8,'0'), last = s => pad(s.rel||s.sur), recOf = x => x.s?.rec || '', lastOf = x => x.out && x.s ? last(x.s) : '', sorts = {rec:(a,b) => !recOf(a)-!recOf(b) || (pad(recOf(a)) < pad(recOf(b)) ? -1 : pad(recOf(a)) > pad(recOf(b)) ? 1 : byEra(a,b)), new:(a,b) => lastOf(a) > lastOf(b) ? -1 : lastOf(a) < lastOf(b) ? 1 : byEra(a,b), az:(a,b) => abc.compare(a.t, b.t), len:(a,b) => lenOf(b)-lenOf(a)};
+    const right = x => `${x.kind === 'song' ? `<span class="st">${x.out ? 'Released' : 'Unreleased'}</span> ${x.f?.est ? 'About ' : ''}${time(lenOf(x))}` : mb(x.f.size)}`;
+    const line = (x, i) => x.head ? `<h2 class="s-era">${esc(x.head)} <small>${x.n.toLocaleString()}</small></h2>` : fileRow(x, right(x)) + (x.f && PLAY.test(x.f.name) ? `<button type="button" class="s-go" data-i="${i}" aria-label="Play ${esc(x.t)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>` : '');
+    function view() { raf = 0; const y = Math.max(0, -box.getBoundingClientRect().top), v0 = Math.floor(y/ROW), v1 = Math.min(L.length, Math.ceil((y+innerHeight)/ROW)); if (from >= 0 && v0 >= from && v1 <= to) return; const a = Math.max(0, v0-8), b = Math.min(L.length, v1+8), html = (i, j) => L.slice(i, j).map((x, n) => `<div style="transform:translateY(${(i+n)*ROW}px)">${line(x, i+n)}</div>`).join('');
       if (from < 0 || a >= to || b <= from) box.innerHTML = html(a, b); // otherwise keep the rows that stay and only draw the new ones
       else { for (let i = from; i < a; i++) box.firstChild.remove(); for (let i = to; i > b; i--) box.lastChild.remove(); if (a < from) box.insertAdjacentHTML('afterbegin', html(a, from)); if (b > to) box.insertAdjacentHTML('beforeend', html(to, b)); }
       from = a; to = b; }
-    function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); L = W.all.filter(s => (!sf.st || (sf.st==='un' ? !isOut(s) : s.status===sf.st)) && (!sf.era || s.era===sf.era) && ws.every(w => text.get(s).includes(w))).sort(sorts[sf.by]);
-      box.style.height = L.length*ROW + 'px'; $('s-n').textContent = L.length ? `${L.length.toLocaleString()} of ${W.all.length.toLocaleString()}` : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set('songs', sf); }
-    if ($('s-play')) $('s-play').onclick = () => playSongs(L);
+    function run() { const ws = W.norm(sf.q).split(' ').filter(Boolean); const from0 = stockOf(full() ? sf.kind : 'song'); L = from0.filter(x => (!sf.st || x.out === (sf.st !== 'un')) && (!sf.era || x.era === sf.era) && (!ws.length || ws.every(w => textOf(x).includes(w)))); const n = L.length;
+      if (sf.by !== 'era') L.sort(sorts[sf.by]); else { const g = []; let e = null, h; for (const x of L) { if (x.era !== e) { e = x.era; g.push(h = {head:W.eras[eraNo[e]]?.name || 'No era', n:0}); } h.n++; g.push(x); } L = g; }
+      box.style.height = L.length*ROW + 'px'; $('s-n').textContent = n ? (n === from0.length ? n.toLocaleString() : `${n.toLocaleString()} of ${from0.length.toLocaleString()}`) + (full() ? ' files' : ' songs') : 'Nothing matches. Clear a filter or try one word from the title.'; from = -1; view(); W.store.set('songs2', sf); }
+    if ($('s-play')) $('s-play').onclick = () => playFiles(L);
+    box.onclick = ev => { const b = ev.target.closest('.s-go'); if (b) playFiles(L, L[b.dataset.i]); };
     W.onlens?.add(run);
     const sc = () => { if (!raf) raf = requestAnimationFrame(view); };
-    $('s-q').oninput = e => { sf.q = e.target.value; run(); }; [['s-st','st'],['s-era','era'],['s-by','by']].forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
+    $('s-q').oninput = e => { sf.q = e.target.value; run(); }; [['s-st','st'],['s-era','era'],['s-by','by'],['s-kind','kind']].filter(([i]) => $(i)).forEach(([i,k]) => { $(i).onchange = e => { sf[k] = e.target.value; run(); }; });
     addEventListener('scroll', sc, {passive:true}); addEventListener('resize', sc); run();
     return () => { W.onlens?.delete(run); removeEventListener('scroll', sc); removeEventListener('resize', sc); cancelAnimationFrame(raf); };
   }});
@@ -101,14 +114,15 @@
   const span = e => `${date(e.from)} to ${e.to ? date(e.to) : 'now'}`;
   W.page('eras', {grows:true, title:'Eras', render(root) {
     paint('GBGR');
-    root.innerHTML = `<h1>Eleven eras</h1><div class="eras">${W.eras.map(e => `<a href="#era-${e.slug}" style="background:${e.bg};color:${e.ink}"><h2>${esc(e.name)}</h2><p>${esc(e.note)}</p><span>${span(e)}</span><b style="color:${e.hot}">${inEra(e).length} songs</b></a>`).join('')}</div>`;
+    root.innerHTML = `<h1>Eleven eras</h1><div class="eras">${W.eras.map(e => `<a href="#era-${e.slug}" style="background:${e.bg};color:${e.ink}"><h2>${esc(e.name)}</h2><p>${esc(e.note)}</p><span>${span(e)}</span><b style="color:${e.hot}">${full() ? stockOf('song').filter(x => x.era === e.code).length.toLocaleString() + ' files' : inEra(e).length + ' songs'}</b></a>`).join('')}</div>`;
   }});
   const find = a => W.eras.find(e => e.slug === a) || W.eras[6];
   W.page('era', {grows:true, title:a => find(a).name, render(root, a) {
-    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(); inEra(e).forEach(s => { const pn = isOut(s) ? s.project : NONE; if (!g.has(pn)) g.set(pn, []); g.get(pn).push(s); });
+    const e = find(a), i = W.eras.indexOf(e); paint(e.code); const g = new Map(), list = stockOf('song').filter(x => x.era === e.code);
+    for (const x of list) { const pn = !x.out ? NONE : x.s?.project?.name ? x.s.project : {name:'Released'}, k = pn.name; if (!g.has(k)) g.set(k, [pn, []]); g.get(k)[1].push(x); } // files are already A to Z
     const link = (x, t) => x ? `<a class="btn alt" href="#era-${x.slug}">${t}: ${esc(x.name)}</a>` : '';
-    root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p>${full() && g.size ? '<div class="acts"><button class="btn" type="button" id="e-play">Play this era</button></div>' : ''}</div>${[...g].map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}<div class="cols">${l.map(s => row(s)).join('')}</div></section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
-    const eb = root.querySelector('#e-play'); if (eb) eb.onclick = () => playSongs([...g.values()].flat());
+    root.innerHTML = `<div class="stack"><div class="top"><h1>${esc(e.name)}</h1><p>${esc(e.note)}</p><p>${span(e)}</p>${full() && g.size ? '<div class="acts"><button class="btn" type="button" id="e-play">Play this era</button></div>' : ''}</div>${[...g.values()].sort((a, b) => (a[0] === NONE)-(b[0] === NONE)).map(([p,l]) => `<section><h2>${esc(p.name)}</h2>${p.rel ? `<p class="sub">${date(p.rel)}</p>` : ''}<div class="cols">${l.map(x => fileRow(x, (x.f?.est ? 'About ' : '') + time(lenOf(x)))).join('')}</div></section>`).join('')}<div class="acts">${link(W.eras[i-1],'Before')}${link(W.eras[i+1],'After')}</div></div>`;
+    const eb = root.querySelector('#e-play'); if (eb) eb.onclick = () => playFiles(list);
   }});
 
   // ---- People ----
@@ -133,12 +147,13 @@
   // ---- Files from the comp, on each song page ----
   const mb = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : Math.max(1,Math.round(n/1e6))+' MB', PLAY = /\.(mp3|wav|m4a|flac|ogg|opus|aiff?)$/i;
   const GROUPS = [['song','Versions'],['og','Original files'],['session','Studio sessions'],['inst','Loops and stems']];
-  const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, load:p => W.comp.load(f,p)});
+  const track = f => ({id:f.id, title:f.label, sub:f.dir.split('/').pop().replace(/^\d+\.\s*/,''), song:f.song, cf:f, ext:f.name.split('.').pop().toLowerCase(), load:(p, part) => W.comp.load(f, p, part)});
   const best = s => (s.files||[]).filter(f => f.kind === 'song' && PLAY.test(f.name)).sort((a,b) => (b.out||0)-(a.out||0) || /extended/i.test(a.ver)-/extended/i.test(b.ver) || (b.ver||'').localeCompare(a.ver||'','en',{numeric:true}))[0] || (s.files||[]).find(f => PLAY.test(f.name));
   function playSongs(songs, from) { // plays the best version of each, starting at one of them
     const l = songs.map(s => [s, best(s)]).filter(x => x[1]); if (!l.length) return false;
     W.player?.play(l.map(x => track(x[1])), from ? Math.max(0, l.findIndex(x => x[0] === from)) : 0); return true;
   }
+  function playFiles(l, from) { const p = l.filter(x => x.f && PLAY.test(x.f.name)); if (p.length) W.player?.play(p.map(x => track(x.f)), from ? Math.max(0, p.indexOf(from)) : 0); }
   W.best = best; W.playSongs = playSongs; W.playable = s => !!best(s);
   function fileList(s) { return GROUPS.map(([k,t]) => { const l = (s.files||[]).filter(f => f.kind === k); return l.length ? `<section><h2>${t}</h2><ul class="vers">${l.map(f => `<li><b>${esc(f.label)}</b><span>${esc(f.dir.split('/').slice(k==='inst'?-2:-1)[0].replace(/^\d+\.\s*/,''))}</span><span>${mb(f.size)}</span><button class="btn alt" type="button" data-f="${f.id}">${PLAY.test(f.name) ? 'Play' : 'Save'}</button></li>`).join('')}</ul></section>` : ''; }).join(''); }
   function onFile(s, root) { root.onclick = async ev => { const b = ev.target.closest('[data-f]'); if (!b) return; const f = s.files.find(x => x.id === b.dataset.f);
