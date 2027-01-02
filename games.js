@@ -5,13 +5,14 @@
   const filler = /interlude|skit|speaks|\(intro\)|^intro\b|outro/i;
   // With the comp connected every game draws from it. comp is 'facts' when enough songs have every fact, or 'plain' when only
   // what the files themselves say is known. It is '' without a comp.
-  const post = s => s.era === 'POST' || s.recEra === 'POST'; // the owner wants no posthumous songs in any game
-  let comp, real, pool, sized, placed, deck; // pool: daily and practice, sized: higher or lower, placed: put in order
+  const post = s => (s.era === 'POST' || s.recEra === 'POST') && !s.files?.some(W.alive); // the owner wants no posthumous songs in any game. One with a session version from his lifetime, like Jeffrey, is not one
+  let comp, real, pool, asked, sized, placed, deck; // pool: what can be guessed in daily and practice, asked: what can be the answer, sized: higher or lower, placed: put in order
+  const facts5 = s => dated(s) + !!s.bpm + !!s.prod.length + !!s.studios?.length + !!s.eng?.length;
   const dated = s => s.rec.length === 8;
   function stock() {
     comp = W.comp?.connected ? 'plain' : ''; deck = null; real = W.all.filter(s => !filler.test(s.title) && !post(s));
     pool = comp ? real.filter(s => s.len) : real.filter(s => s.rec.length === 8 && s.bpm && s.len && s.prod.length); // every clue is known
-    const known = comp ? real.filter(s => dated(s) && s.len && s.bpm && s.prod.length && s.studios?.length && s.eng?.length) : []; if (known.length >= 30) { comp = 'facts'; pool = known; }
+    asked = pool; const known = comp ? pool.filter(s => facts5(s) > 2) : []; if (known.length >= 30) { comp = 'facts'; asked = known; } // every song can be guessed; the answer always has at least three of the five facts
     sized = comp ? real.filter(s => s.len) : pool;
     placed = comp ? real : pool;
   }
@@ -46,13 +47,13 @@
   const dayNumber = d => Math.round(Date.UTC(+d.slice(0,4), +d.slice(4,6) - 1, +d.slice(6)) / 864e5);
   // one fixed shuffle, one song a day, so nothing repeats until every song has had a turn
   const dailySong = d => { const s = store.get('daily', null), kept = s && s.day === d && (s.comp || '') === comp && W.byId.get(s.answer); if (kept && !post(kept)) return kept; // new uploads mustn't change today's song
-    deck = deck || shuffle(pool.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
+    deck = deck || shuffle(asked.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
   const dailyState = d => { const s = store.get('daily', null); return s && s.day === d && (s.comp || '') === comp && !(W.byId.has(s.answer) && post(W.byId.get(s.answer))) && Array.isArray(s.guesses) ? {day:d, guesses:s.guesses.filter(id => W.byId.has(id)).slice(0, MAX)} : {day:d, guesses:[]}; };
   const streak = d => { const s = store.get('streak', {n:0, best:0, last:''}); return {...s, now: s.last && dayNumber(d) - dayNumber(s.last) <= 1 ? s.n : 0}; };
   const streakText = d => { const s = streak(d); return s.best ? `Streak ${many(s.now, 'day')}, best ${s.best}` : 'No streak yet'; };
 
   function clues(g, a, c = comp) {
-    const cmp = (x, y, more, less) => x === y ? ['Same', '='] : y > x ? [more, '+'] : [less, '-'];
+    const none = (x, v) => [x ? v : 'Not known', 'No clue', '?'], cmp = (x, y, more, less) => x === y ? ['Same', '='] : y > x ? [more, '+'] : [less, '-'];
     if (c === 'plain') return [
       ['Era', era(g.recEra).name, ...cmp(eraAt(g), eraAt(a), 'Later', 'Earlier')],
       ['Status', state(g), ...(state(g) === state(a) ? ['Same', '='] : ['Different', 'x'])],
@@ -60,13 +61,13 @@
       ['Versions', W.versions(g), ...cmp(W.versions(g), W.versions(a), 'More', 'Fewer')],
       ['First letter', letter(g), ...cmp(letter(g), letter(a), 'Later in A to Z', 'Earlier in A to Z')],
     ];
-    const order = eraAt, share = (k, x, y) => { const b = x.filter(p => y.includes(p)); return [k, (b.length ? b : x).slice(0,2).join(', '), ...(b.length ? [x.length === y.length && b.length === x.length ? 'Same' : 'Shared', '='] : ['Not shared', 'x'])]; }, both = g.prod.filter(p => a.prod.includes(p));
+    const order = eraAt, share = (k, x, y) => { if (!x?.length || !y?.length) return [k, ...none(x?.length, (x||[]).slice(0,2).join(', '))]; const b = x.filter(p => y.includes(p)); return [k, (b.length ? b : x).slice(0,2).join(', '), ...(b.length ? [x.length === y.length && b.length === x.length ? 'Same' : 'Shared', '='] : ['Not shared', 'x'])]; };
     return [
       ['Era', era(g.recEra).name, ...cmp(order(g), order(a), 'Later', 'Earlier')],
-      ['Recorded', day(g.rec), ...cmp(g.rec, a.rec, 'Later', 'Earlier')],
+      ['Recorded', ...(dated(g) && dated(a) ? [day(g.rec), ...cmp(g.rec, a.rec, 'Later', 'Earlier')] : none(dated(g), dated(g) && day(g.rec)))],
       ['Length', time(g.len), ...cmp(g.len, a.len, 'Longer', 'Shorter')],
-      ['BPM', g.bpm, ...cmp(g.bpm, a.bpm, 'Higher', 'Lower')],
-      ['Producer', (both.length ? both : g.prod).slice(0,2).join(', '), ...(both.length ? ['Shared', '='] : ['Not shared', 'x'])],
+      ['BPM', ...(g.bpm && a.bpm ? [g.bpm, ...cmp(g.bpm, a.bpm, 'Higher', 'Lower')] : none(g.bpm, g.bpm))],
+      share('Producer', g.prod, a.prod),
       ...(c === 'facts' ? [share('Studio', g.studios, a.studios), share('Engineer', g.eng, a.eng)] : []),
     ];
   }
@@ -81,8 +82,8 @@
   const count = won => { const t = tally(); t.played++; if (won) { t.won++; t.run++; t.best = Math.max(t.best, t.run); } else t.run = 0; store.set('unlimited', t); };
 
   function playDaily(root, practice) {
-    const today = W.today(), mode = comp, songs = pool, kinds = {facts:'Era, date, length, BPM, producer, studio, engineer', plain:'Era, status, length, versions, first letter', '':'Era, date, length, BPM, producer'}[comp]; // a game keeps the list it started with
-    let answer = practice ? draw(songs) : dailySong(today), guesses = practice ? [] : dailyState(today).guesses, hits = [], on = 0;
+    const today = W.today(), mode = comp, songs = pool, answers = asked, kinds = {facts:'Era, date, length, BPM, producer, studio, engineer', plain:'Era, status, length, versions, first letter', '':'Era, date, length, BPM, producer'}[comp]; // a game keeps the list it started with
+    let answer = practice ? draw(answers) : dailySong(today), guesses = practice ? [] : dailyState(today).guesses, hits = [], on = 0;
     const box = mount(root, 'GBGR', head(practice ? 'Unlimited' : "Guess today's song",
       `${practice ? 'Keep guessing, song after song. Skipping after a guess counts as a miss.' : mode ? 'One song from your comp each day.' : 'Everyone gets the same song today.'} Each clue is about the answer, so "earlier" means it ${mode === 'plain' ? 'is from an era' : 'was recorded'} before your guess.`, practice ? '<p class="g-run" role="status"></p>' : '') +
       `<div class="g-end" tabindex="-1" hidden></div>
@@ -109,7 +110,7 @@
       for (const s of songs) { const i = s.key.indexOf(k); if (i < 0 || guesses.includes(s.id)) continue; (i === 0 ? first : rest).push(s); }
       hits = first.concat(rest).slice(0, 6);
       list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}${mode ? ` <small>${esc(era(s.recEra).name)}</small>` : ''}</div>`).join('')
-        : `<p class="g-none">No song to guess by that name. Posthumous songs, interludes, and songs missing ${{facts:'a date, tempo, producer, studio or engineer', plain:'a length', '':'a date or BPM'}[mode]}, are left out.</p>`;
+        : `<p class="g-none">No song to guess by that name. ${mode ? 'Interludes, extended files and songs that only came out after he passed are left out.' : 'Interludes, posthumous songs and songs missing a date or BPM are left out.'}</p>`;
       list.hidden = false; q.setAttribute('aria-expanded', 'true'); q.removeAttribute('aria-activedescendant'); on = 0; if (hits.length) mark(0);
     }
     function status() {
@@ -135,7 +136,7 @@
       if (over()) { (practice ? end.querySelector('[data-do=new]') : end).focus({preventScroll:true}); // in Unlimited, Enter goes straight to the next song
         scrollTo(0, 0); if (won() && !practice) { const n = streak(today).now; Feel.win({title:'You got it', big:String(guesses.length), unit:guesses.length === 1 ? 'guess' : 'guesses', sub:n > 1 ? `${n} days in a row` : answer.short, from:end.querySelector('.sleeve')}); } } else if (!mouse.matches) q.blur(); // put the phone keyboard away so the clues show
     }
-    function fresh() { if (guesses.length && !over()) count(false); answer = draw(songs); guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
+    function fresh() { if (guesses.length && !over()) count(false); answer = draw(answers); guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
 
     board.innerHTML = guesses.map((id, i) => guessRow(W.byId.get(id), answer, i + 1, mode)).reverse().join(''); status();
     q.addEventListener('input', search);

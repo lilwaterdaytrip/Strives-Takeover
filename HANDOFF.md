@@ -11,7 +11,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - juicewrld.io and juicewrldapi.com are inspiration. Ours should be better.
 - Push to GitHub whenever there is a rough draft.
 - Dark only. No stars, no Chicago flag blue and red: the owner hated them. Colour comes from the covers.
-- No posthumous songs in the games.
+- No posthumous songs in the games. A song with a session version from his lifetime, like Jeffrey, is not posthumous. Every other song must be there to guess, even when some facts are unknown.
 - Files in his library are only ever read, never renamed or changed.
 
 ## Done

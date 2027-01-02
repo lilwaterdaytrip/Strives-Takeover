@@ -31,7 +31,7 @@ f('2. Original Files/9. Death Race For Love (Sessions)','Juice Wrld - floating v
 f('3. Studio Sessions/9. Death Race For Love (Sessions)','Floating (ProTools).zip',1_400_000_000);f('4. Instrumentals/3. Official Beat Stems/Lucid Dreams + Floating (Melody Stems)','kick.wav')
 if os.environ.get('WRLD_FACTS'): # one file for each real path in facts.js
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','facts.js'),encoding='utf-8').read().split('`')[1].split('\n'):
-        q,n=l.split('|')[0].rsplit('/',1);f(C+q,n.replace('?','_').replace(':','_'),11_960_000)
+        q,n=l.split('|')[0].rsplit('/',1);f(C+q,('Miracle (v1).mp3' if n=='Miracle.mp3' else n).replace('?','_').replace(':','_'),11_960_000) # one renamed since facts.js was made
 for i in range(5 if os.environ.get('WRLD_FACTS') else 60 if os.environ.get('WRLD_SMALL') else 1100):
     for v in range(1+i%3):f(Un+ER[i%6],f'Sample Song {i} (with Guest {i%9}) [v{v+1}].mp3')
 for i in range(5500):f('4. Instrumentals/1. Official Instrumentals/Z. RANDOMS',f'beat {i}.wav')

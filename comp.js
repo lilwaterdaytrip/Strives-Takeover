@@ -114,14 +114,15 @@
   const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
 
   // facts.js knows most comp files by name: when, where and with whom each was recorded. The same title can sit in two eras.
-  let facts; const plainName = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
+  let facts, bySong; const plainName = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
   function loadFacts() {
-    facts = new Map(); const list = t => t ? t.split(';') : [], put = (k, f) => facts.set(k, facts.has(k) && facts.get(k) !== f ? null : f); // null: two files share it, so it says nothing
-    for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); }
+    facts = new Map(); bySong = new Map(); const list = t => t ? t.split(';') : [], put = (k, f) => facts.set(k, facts.has(k) && facts.get(k) !== f ? null : f); // null: two files share it, so it says nothing
+    for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); const t = key(bare(path.slice(at+1)).replace(/^\d{2} (?=\S)/,''))+'|'+eraOf(path.slice(0,at)); bySong.has(t) ? bySong.get(t).push(f) : bySong.set(t, [f]); }
   }
   const factOf = f => { const k = plainName(f.name), cut = plainName(f.name.replace(/^\d{2} (?=\S)/,'')), e = '|'+eraOf(f.dir); return facts.get(k+e) || facts.get(cut+e) || facts.get(k) || facts.get(cut); };
   function applyFacts(s) {
-    const mp3 = lenFile(s), main = mp3 && factOf(mp3), all = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
+    const mp3 = lenFile(s), main = mp3 && factOf(mp3), own = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
+    const all = [...own, ...[...new Set((s.files||[]).filter(f => f.kind === 'song').map(f => key(f.label)+'|'+f.era))].flatMap(k => bySong.get(k) || [])]; // files get renamed (Miracle became Miracle (v1)), so the same title in the same era fills what is missing
     const first = k => all.find(f => f[k]?.length || f[k] > 0)?.[k]; // the version that plays speaks first, the others fill gaps
     if (!s.rec) s.rec = all.map(f => f.rec).filter(r => r.length === 8).sort()[0] || first('rec') || '';
     if (!s.prod.length) s.prod = first('prod') || []; if (!s.bpm) s.bpm = first('bpm') || 0; s.studios = first('studios') || []; s.eng = first('eng') || [];
