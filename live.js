@@ -108,7 +108,7 @@
     if (me) return void queueMicrotask(() => stop('')); if (BACK[code] || !ticket) return void queueMicrotask(() => stop(BACK[code] || LATE));
     ask('verify', {google:true, ticket, code}).then(o => {
       if (o.key) { signedIn(o); stop(''); return; } if (W.now !== 'google') return;
-      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Pick a username</h1><p>You’re using ${esc(o.email)}. You can change all of this later.</p></div><form id="a-pick" class="one">${fields({}, 'p')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div>`;
+      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Pick a username</h1><p>You’re using ${esc(o.email)}. You can change all of this later.</p></div><form id="a-pick" class="one">${fields({}, 'p')}<p class="sub">By making an account you agree to the <a href="terms.html">terms</a> and <a href="privacy.html">privacy policy</a>.</p><button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div>`;
       free(root, 'p'); form(root.querySelector('#a-pick'), async v => { signedIn(await ask('finish', {...v, ticket, code})); stop(''); });
     }, e => stop(e.message));
   }});
@@ -117,10 +117,10 @@
   W.page('account', {title:() => me ? 'Account' : 'Sign in', render(root) {
     if (!me) {
       const d = draft || {}; draft = null;
-      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Keep what you listen to</h1><p>With an account, your saved songs and listening time follow you to any device. You don’t need one to play music. <a href="privacy.html">What the site keeps</a></p></div><p class="says" id="a-hello" role="status">${esc(hello)}</p>
+      root.innerHTML = `<div class="stack acct"><div class="top"><h1>Keep what you listen to</h1><p>With an account, your saved songs and listening time follow you to any device. You don’t need one to play music.</p></div><p class="says" id="a-hello" role="status">${esc(hello)}</p>
         <div id="a-g" hidden><button class="btn g" type="button">${G}Continue with Google</button><p class="sub">We only see your email address. We never get your password, and we can’t see anything else in your Google account.</p><p class="says" role="status"></p></div><div class="two" id="a-e">
         <form id="a-in"><h2>Sign in</h2><label for="i-mail">Email</label><input class="field" id="i-mail" name="email" type="email" autocomplete="email" required maxlength="254"><p class="sub">We’ll email you a code. There’s no password.</p><button class="btn" type="submit">Email me a code</button><p class="says" role="status"></p></form>
-        <form id="a-up"><h2>Make an account</h2><label for="u-mail">Email</label><input class="field" id="u-mail" name="email" type="email" value="${esc(d.email || '')}" autocomplete="email" required maxlength="254"><p class="sub">Only used to sign you in. Nobody else sees it.</p>${fields(d, 'u')}<button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div></div>`;
+        <form id="a-up"><h2>Make an account</h2><label for="u-mail">Email</label><input class="field" id="u-mail" name="email" type="email" value="${esc(d.email || '')}" autocomplete="email" required maxlength="254"><p class="sub">Only used to sign you in. Nobody else sees it.</p>${fields(d, 'u')}<p class="sub">By making an account you agree to the <a href="terms.html">terms</a> and <a href="privacy.html">privacy policy</a>.</p><button class="btn" type="submit">Make my account</button><p class="says" role="status"></p></form></div></div>`;
       const go = (id, path) => form(root.querySelector(id), async v => { const o = await ask(path, v); if (W.now === 'account') codePage(root, path, v, o.ticket, r => { hello = r.had ? 'You already had an account with this email, so you’re signed in to that one.' : ''; W.route(); }); });
       hello = ''; const show = () => { const g = root.querySelector('#a-g'), e = root.querySelector('#a-e'); if (!g || !e) return; g.hidden = !(ways.google && here); e.hidden = !ways.email; if (g.hidden && e.hidden) root.querySelector('#a-hello').textContent = 'Signing in isn’t switched on yet. Check back soon.'; };
       show(); ask('ways').then(o => { ways = o; store.set('ways', o); show(); }, () => {});
