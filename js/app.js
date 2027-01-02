@@ -23,10 +23,11 @@ const here = document.getElementById('here');
 const wall = document.getElementById('wall');
 document.querySelectorAll('[data-brand]').forEach(el => { el.textContent = SITE_NAME; });
 const navLink = ([p, , label, ic]) => h('a', { href: `#/${p}`, 'data-p': p }, icon(ic), label);
-nav.append(...routes.filter(r => r[2]).flatMap(r => r[4] ? [h('h2', null, r[4]), navLink(r)] : [navLink(r)]));
+nav.append(...routes.filter(r => r[2]).flatMap(r => r[4] ? [h('p', null, r[4]), navLink(r)] : [navLink(r)]));
 tabs.append(...['', 'today', 'songs', 'eras'].map(p => navLink(routes.find(r => r[0] === p))),
   h('button', { type: 'button', popovertarget: 'side' }, icon('menu'), 'Menu'));
 side.addEventListener('click', e => { if (e.target.closest('a') && side.matches(':popover-open')) side.hidePopover(); });
+matchMedia('(max-width:960px)').addEventListener('change', () => { if (side.matches(':popover-open')) side.hidePopover(); });
 document.getElementById('find').append(icon('search'));
 /* Tint the backdrop with a page's lead cover. Same source rule as cover(). */
 function setWall(src) {

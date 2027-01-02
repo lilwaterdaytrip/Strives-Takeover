@@ -1,5 +1,5 @@
 import { catalogue, get } from '../api.js';
-import { h, num, songList, fmtDate, pill, cover, plural, more, pageHead, saveButton, ERAS } from '../ui.js';
+import { h, num, songList, fmtDate, pill, cover, plural, more, pageHead, saveButton, ERAS, STATUS } from '../ui.js';
 import { onDay } from './today.js';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -22,11 +22,13 @@ function waveform(songs) {
   return h('section', { class: 'card wave' },
     h('div', { class: 'head-row' }, h('div', null, h('h2', null, 'Recordings by month'), info), h('div', { class: 'legend' }, ORDER.map(pill))),
     h('div', { class: 'bars', role: 'group', 'aria-label': 'Recordings per month, 2016 to 2019' }, cols.map(c => {
-      const show = () => info.replaceChildren(h('b', null, c.label), `: ${plural(c.n, 'recording')}`);
-      return h(c.n ? 'a' : 'span', { class: 'col', href: c.n ? `#/songs?month=${c.key}` : null, role: c.n ? null : 'img', 'aria-label': `${c.label}, ${plural(c.n, 'recording')}`,
+      const parts = ORDER.filter(st => c.by[st]);
+      const text = plural(c.n, 'recording') + (c.n ? ` (${parts.map(st => `${STATUS[st].toLowerCase()} ${c.by[st]}`).join(', ')})` : '');
+      const show = () => info.replaceChildren(h('b', null, c.label), `: ${text}`);
+      return h(c.n ? 'a' : 'span', { class: 'col', href: c.n ? `#/songs?month=${c.key}` : null, role: c.n ? null : 'img', 'aria-label': `${c.label}, ${text}`,
         onmouseenter: show, onfocus: show, onmouseleave: idle, onblur: idle },
         h('span', { class: 'bar', style: { height: Math.sqrt(c.n / max) * 100 + '%' } },
-          ORDER.filter(st => c.by[st]).map(st => h('i', { class: st, style: { 'flex-grow': c.by[st] } }))));
+          parts.map(st => h('i', { class: st, style: { 'flex-grow': c.by[st] } }))));
     })),
     h('div', { class: 'years', 'aria-hidden': 'true' }, [2016, 2017, 2018, 2019].map(y => h('span', null, y))));
 }

@@ -4,9 +4,9 @@
 :root{
   --field:#0a0e14; --pane:#ffffff0a; --card:#ffffff0d; --raise:#ffffff14; --raise-2:#ffffff21; --solid:#151b24;
   --ink:#f0f4f8; --soft:#b6c1cc; --line:#ffffff17; --ring:inset 0 0 0 1px #ffffff14,inset 0 1px 0 #ffffff12;
-  --blue:#6cc5ef; --blue-ink:#9ad8f6; --red:#f0465c; --red-ink:#ff8c9a;
-  --c-released:#6cc5ef; --c-leaked:#f0465c; --c-unsurfaced:#8b9bab; --c-session:#f0f4f8; --c-misc:#e0bd5c;
-  --wall-filter:blur(70px) saturate(1.7) brightness(.3); --wall-fade:.85;
+  --blue:#6cc5ef; --blue-ink:#9ad8f6; --red:#ff5c70; --red-ink:#ff8c9a;
+  --c-released:#6cc5ef; --c-leaked:#ff5c70; --c-unsurfaced:#8b9bab; --c-session:#f0f4f8; --c-misc:#e0bd5c;
+  --wall-filter:blur(70px) saturate(1.7) brightness(.24); --wall-fade:.85;
   --display:"Big Shoulders",Impact,sans-serif; --body:"Atkinson",system-ui,sans-serif;
   --r-pane:14px; --r-card:12px; --r-row:8px; --gap:14px; --pad:28px; --card-pad:20px;
   --ease:cubic-bezier(.22,1,.36,1); color-scheme:dark;
@@ -40,7 +40,7 @@ input,select,button{font:inherit;color:inherit}
 .brand{display:flex;align-items:center;gap:12px;padding:0 12px;font:900 26px/1 var(--display);color:var(--ink);text-decoration:none;white-space:nowrap}
 .brand img{width:28px;height:28px;border-radius:6px}
 .nav{display:grid;gap:2px}
-.nav h2{font:600 13px/20px var(--body);color:var(--soft);padding:0 12px;margin:20px 0 6px}
+.nav p{font:600 13px/20px var(--body);color:var(--soft);padding:0 12px;margin:20px 0 6px}
 .nav a{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:15px;font-weight:550;transition:background-color .15s var(--ease)}
 .nav a:hover{background:var(--raise)} .nav a[aria-current]{background:var(--raise-2);box-shadow:var(--ring)}
 .nav a[aria-current] .icon{color:var(--blue)}
