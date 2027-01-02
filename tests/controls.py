@@ -89,6 +89,7 @@ def local(br):
     pg.evaluate("location.hash='song-lucid-dreams'");pg.wait_for_timeout(500);ok('song page knows the file',pg.evaluate("W.files.has(W.all?.find(s=>s.id=='lucid-dreams')||W.songs.find(s=>s.id=='lucid-dreams'))"))
 def link(br,w=1280,h=860,**k): # connected, with the page left on Songs
     pg=page(br,w,h,**k);join(pg);pg.wait_for_function("W.comp.connected&&location.hash==='#songs'&&document.querySelector('#s-list .row')");pg.click('#s-lists [data-l=un]');pg.wait_for_timeout(150);return pg
+def rand(pg):pg.evaluate("W.today=()=>'20270230'") # a date with nothing on it, so Home shows the random song
 def go(pg,r):pg.evaluate('r=>{location.hash=r}',r);pg.wait_for_timeout(300)
 def pages(br):
     pg=link(br);R='''[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,d.querySelector('b,h2').textContent])''';want=pg.evaluate("parseFloat(document.querySelector('#s-list').style.height)/64");seen={}
@@ -115,7 +116,10 @@ def pages(br):
     q=pg.evaluate("[W.all.length,W.line.length,W.all.every(s=>s.files.length),W.known.length]");ok('lists hold only comp songs',q[2] and q[0]==q[1]<q[3],q)
     pg.click('#s-play');playing(pg);ok('play the song list',bool(now(pg)),now(pg))
     ok('a leak never gets the official cover, its released file does',pg.evaluate("W.comp.files.filter(f=>f.kind!='og'&&!f.out&&f.song).every(f=>!/data-apple/.test(W.sleeve(f.song,f)))&&W.comp.files.some(f=>f.out&&f.song&&/data-apple/.test(W.sleeve(f.song,f)))"))
-    go(pg,'home');ok('home shows the city of songs',pg.locator('#page canvas').count()==1 and pg.locator('#t-title').inner_text()!='');pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
+    for day,want in(('20270613','Recorded 10 years ago'),('20270523','Released 9 years ago'),('20270904','Leaked 1 year ago'),('20170613',None),('20270230',None)):
+        pg.evaluate("d=>{W.today=()=>d;W.go('people');W.go('home')}",day);pg.wait_for_timeout(300);q=pg.evaluate("[...document.querySelectorAll('.day .row')].map(r=>[r.querySelector('small').textContent,r.querySelector('.n').textContent])");print('   ',day,len(q),q[:4])
+        ok(f'on this day, {day}',all(y<day[:4] for _,y in q) and len(q)<200 and (not q if want is None else any(x==want for x,_ in q)) and pg.locator('#t-title').count()==(0 if q else 1),q[:5])
+    rand(pg);go(pg,'people');go(pg,'home');ok('home shows the city of songs',pg.locator('#page canvas').count()==1 and pg.locator('#t-title').inner_text()!='');pg.click('#t-play');pg.wait_for_timeout(600);a=now(pg);press(pg,'next');pg.wait_for_timeout(600);ok('home plays onward in order',now(pg)!=a,[a,now(pg)]);pg.screenshot(path=OUT+'p-home.png')
     go(pg,'era-goodbye');pg.click('#e-play');pg.wait_for_timeout(500);ok('play an era',bool(now(pg)),now(pg));t=pg.evaluate("[...document.querySelectorAll('.cols b')].map(b=>b.textContent)");ok('era page lists each file','Lucid Dreams (v2)' in t and 'Lucid Dreams' in t,len(t))
     go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'));ok('no My files tab, and no connect page',pg.locator('nav a[href="#files"]').count()==0 and pg.evaluate('!W.pages.connect'))
     x=pg.evaluate("W.known.find(s=>!s.files.length).id");go(pg,'song-'+x);ok('links to songs not in the comp still open',pg.locator('#play').is_hidden() and len(pg.inner_text('h1'))>0)
@@ -258,7 +262,7 @@ def news(br): # posts on home, the newer copy on GitHub, nothing in a post can r
         pg.locator('#news').scroll_into_view_if_needed();pg.screenshot(path=OUT+f'n-home-{w}.png');pg.click('#news .sh a');pg.wait_for_timeout(600);ok('news page has them all',pg.locator('.news article').count()==4 and pg.inner_text('h1')=='News');go(pg,'home');ok('read once per visit, no sideways scroll',len(hits)==1 and pg.evaluate('document.documentElement.scrollWidth<=innerWidth'),len(hits))
     pg=page(br);pg.context.route('https://raw.githubusercontent.com/**',lambda r:r.abort());pg.reload();go(pg,'home');ok('offline still shows the posts it came with',pg.locator('.news article').count()>=1)
 def feel(br): # every tap answers, pages move, hearts, swiping back, reduced motion
-    pg=link(br);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
+    pg=link(br);rand(pg);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
     pg.evaluate("window.seen=[];new MutationObserver(l=>l.forEach(m=>m.attributeName&&seen.push(document.documentElement.dataset.vt||'-'))).observe(document.documentElement,{attributes:true,attributeFilter:['data-vt']});window.pings=0;window.flew=0;new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>{if(n.className==='ping')pings++;if(n.className==='fly')flew++}))).observe(document.body,{childList:true})")
     for _ in range(10):pg.click('#s-list .s-go >> nth=0',delay=0)
     pg.wait_for_timeout(700);ok('ten quick taps leave nothing behind',pg.locator('.ping,.fly').count()==0);pg.click('#s-play');pg.wait_for_timeout(120);ok('a button sends out a ring',pg.evaluate('pings')>0,pg.evaluate('pings'))
@@ -287,7 +291,7 @@ def feelspeed(br): # frames while pages move. Run alone
         for name,js in(('open',"document.querySelector('#s-list .row').click()"),('back','history.back()'),('tab to eras',"document.querySelector('nav a[href=\"#eras\"]').click()"),('open a big era',"document.querySelector('.eras a:nth-child(7)').click()"),('back','history.back()'),('tab to songs',"document.querySelector('nav a[href=\"#songs\"]').click()")):
             q=pg.evaluate("js=>new Promise(d=>{const t0=performance.now(),T=[];let l=t0,first=0;addEventListener('settled',()=>{first=performance.now()-t0},{once:true});eval(js);requestAnimationFrame(function f(t){T.push(t-l);l=t;t-t0<750?requestAnimationFrame(f):d({newpage:Math.round(first),worst:Math.round(Math.max(...T)),over20:T.filter(x=>x>20).length,frames:T.length})})})",js);pg.wait_for_timeout(150);ok(f'{rate}x {name}',q['newpage']>0 and q['worst']<(60 if rate==1 else 400),q)
 def look(br): # the look: home band, newest leaks, albums, saved songs
-    pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
+    pg=link(br);rand(pg);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
     a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
     pg.click('#t-next');ok('moving along says which song it is',' of ' in pg.inner_text('#t-kick'),pg.inner_text('#t-kick'))
     q=pg.evaluate("[(l=>[l.length,new Set(l.map(a=>a.hash)).size])([...document.querySelectorAll('#fresh .row')].filter(r=>!r.innerText.includes('Studio session')))].flat()");ok('newest leaks, one row per song',q[0]==q[1] and q[0]>0,q)

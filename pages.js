@@ -22,17 +22,26 @@
   // ---- Home: his whole recorded life as a skyline ----
   let pick = null, lucky = true; // the song in the band, remembered between visits. lucky: it was drawn at random
   const draft = L => { const p = full() ? L.filter(best) : L; return (p.length ? p : L)[Math.floor(Math.random()*(p.length || L.length))]; };
+  // Everything that happened to a song on today's date in an earlier year, oldest first
+  function onThisDay() {
+    const now = W.today(), hits = new Map(), put = (d, what, s, f) => { const k = s.id+what+d; if (d?.length === 8 && d.slice(4) === now.slice(4) && d < now.slice(0,4) && !hits.has(k)) hits.set(k, {d, what, s, f}); };
+    for (const s of W.all) { put(s.rec, 'Recorded', s); put(s.rel, 'Released', s); }
+    if (!items.length) restock(); const leaks = items.filter(x => x.s && x.kind !== 'session' && x.added?.slice(4) === now.slice(4)), crowd = {}; for (const x of leaks) crowd[x.added] = (crowd[x.added] || 0) + 1;
+    for (const x of leaks) if (crowd[x.added] <= 200) put(x.added, 'Leaked', x.s, x.f); // hundreds on one date is the day a whole archive was added, not a leak
+    return [...hits.values()].sort((a, b) => a.d - b.d);
+  }
+  const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   W.page('home', {grows:true, render(root) {
     let at;
-    const L = W.line; if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
+    const L = W.line, days = onThisDay(); if (!L.includes(pick) && L.includes(days[0]?.s)) { pick = days[0].s; lucky = false; } if (!L.includes(pick)) { pick = draft(L); lucky = true; } at = L.indexOf(pick);
     root.innerHTML = `<div class="front">
       <section id="news"><div class="sh"><h1>News</h1><a href="#news">See all news</a></div><div class="news" data-n="3">${newsList(3)}</div><div class="acts">${POST}</div></section>
       ${!full() || newest().length ? `<section id="fresh"><div class="sh"><h2>Newest leaks</h2><a href="#leaks">See all leaks</a></div>${full() ? `<div class="cols">${newest().slice(0, 12).map(x => fileRow(x, dayOf(x.added), x.also)).join('')}</div>` : `<p><b id="full-note">${W.full?.note() || ''}</b></p>`}</section>` : ''}
-      <section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
-      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>
+      ${days.length ? `<section id="day"><div class="sh"><h2>On this day</h2><p>${W.MON[+W.today().slice(4,6)-1]} ${+W.today().slice(6)} in past years</p></div><div class="day">${days.map(o => `<a class="row" href="#song-${o.s.id}">${sleeve(o.s, o.f)}<span class="t"><b>${esc(o.f ? o.f.label : o.s.title)}</b><small>${o.what} ${many(W.today().slice(0,4) - o.d.slice(0,4), 'year')} ago</small></span><span class="n">${o.d.slice(0,4)}</span></a>`).join('')}</div>${days.some(o => best(o.s)) ? '<div class="acts"><button class="btn" id="d-play" type="button">Play these</button></div>' : ''}</section>` : `<section class="tape now"><div class="back" aria-hidden="true"></div><a id="t-art" class="lp" tabindex="-1" aria-hidden="true"></a><div><p class="kicker" id="t-kick"></p><h2 id="t-title"></h2><p id="t-meta"></p><p id="t-era"></p></div>
+      <div class="acts"><button class="btn" id="t-play" type="button" hidden>Play</button><button class="btn alt" id="t-any" type="button">Another one</button><a class="btn alt" id="t-open">Song page</a><span id="t-save"></span><span class="step"><button class="btn alt" id="t-prev" type="button" aria-label="Song before">Back</button><button class="btn alt" id="t-next" type="button" aria-label="Song after">Next</button></span></div></section>`}
     </div>
     <div class="wave" id="wave" role="slider" tabindex="0" aria-label="Songs in the order he recorded them" aria-valuemin="1" aria-valuemax="${L.length}"><canvas id="wave-c"></canvas><i id="head"></i></div>
-    <p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller buildings are longer songs. Orange windows mean ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across the city. ${full() ? `<b id="full-note">${W.full?.note() || ''}</b>` : ''}</p>
+    ${days.length ? '<p class="pick"><a id="w-name"></a></p>' : ''}<p class="key">${L.length.toLocaleString()} ${full() ? '' : 'official '}songs in the order he recorded them. Taller buildings are longer songs. Orange windows mean ${full() ? 'it was never officially released' : 'it came out after he passed'}. Drag across the city. ${full() ? `<b id="full-note">${W.full?.note() || ''}</b>` : ''}</p>
     <section class="vault"><h2>Longest in the vault</h2><p class="sub">Recorded, then held the longest before release.</p><div id="vault"></div></section>`;
     askNews();
     const $ = id => root.querySelector('#'+id), wave = $('wave'), cv = $('wave-c'), cx = cv.getContext('2d'), head = $('head');
@@ -60,15 +69,17 @@
     function show(i) {
       at = Math.max(0, Math.min(L.length-1, i)); const s = pick = L[at], e = era(s.recEra);
       draw(); const b = at - at % k; head.style.cssText = `width:${wide(b)}px;height:${tall(b)}px;transform:translate(${left(b)}px,${ground-tall(b)}px)`;
+      wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${s.rec ? date(s.rec) : e.name}`);
+      if (days.length) { $('w-name').textContent = `${s.short}${s.rec ? ', recorded ' + date(s.rec) : ''}`; $('w-name').href = '#song-'+s.id; return; } // the song card only shows on days with nothing to list
       $('t-kick').textContent = lucky ? 'Random song' : `Song ${(at+1).toLocaleString()} of ${L.length.toLocaleString()}`; $('t-save').innerHTML = heart(s); $('t-title').textContent = s.short; $('t-title').style = fit(s.short); $('t-art').innerHTML = disc(s) + large(sleeve(s)); backdrop(); $('t-art').classList.toggle('pop', lucky); $('t-art').href = $('t-open').href = '#song-'+s.id;
       $('t-meta').textContent = `${s.rec ? 'Recorded ' + date(s.rec) : 'From the ' + era(s.era).name + ' folder'}${s.prod.length ? ', produced by ' + s.prod.slice(0,3).join(', ') : ''}`;
       $('t-era').textContent = `${e.name} era, ${status(s)}`;
       $('t-play').hidden = !best(s);
-      wave.setAttribute('aria-valuenow', at+1); wave.setAttribute('aria-valuetext', `${s.short}, ${s.rec ? date(s.rec) : e.name}`);
     }
-    $('t-prev').onclick = () => { lucky = false; show(at-1); }; $('t-next').onclick = () => { lucky = false; show(at+1); };
+    if (days.length) { if ($('d-play')) $('d-play').onclick = () => { const l = [...new Set(days.map(o => o.s))].filter(best); playSongs(l, l[0]); }; }
+    else { $('t-prev').onclick = () => { lucky = false; show(at-1); }; $('t-next').onclick = () => { lucky = false; show(at+1); };
     $('t-play').onclick = () => playSongs(L, L[at]);
-    $('t-any').onclick = () => { lucky = true; show(L.indexOf(draft(L))); if (best(L[at])) playSongs(L, L[at]); };
+    $('t-any').onclick = () => { lucky = true; show(L.indexOf(draft(L))); if (best(L[at])) playSongs(L, L[at]); }; }
     let raf = 0, px = 0, box = null;
     const move = x => { px = x; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const i = Math.floor((px-box.left)/box.width*L.length); if (i !== at) { lucky = false; show(i); } }); };
     wave.onpointerdown = ev => { box = wave.getBoundingClientRect(); try { wave.setPointerCapture(ev.pointerId); } catch {} move(ev.clientX); };

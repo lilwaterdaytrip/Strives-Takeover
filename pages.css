@@ -56,6 +56,7 @@ select.field{appearance:auto}select.field option{background:#fff;color:#111}
 .now{grid-area:song;align-self:start;isolation:isolate;display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px 20px;align-items:center;padding:20px;border:2px solid var(--line)}.now>.back{inset:0}.now .lp{padding-inline-end:20%}
 #t-title{font-size:clamp(26px,calc(var(--t,.6)*56px),44px);line-height:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-block:.04em .12em}
 .now .acts{grid-column:1/-1;margin:0}
+#day{grid-area:song;margin:0;min-width:0}#day .sh p{color:var(--soft)}.day{max-height:420px;overflow-y:auto;overscroll-behavior:auto;margin:12px -8px 0}#day .acts{margin-top:14px}.pick{margin-top:10px;font-weight:700;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wave{position:relative;height:clamp(190px,20vw,300px);margin-top:28px;margin-inline:calc(50% - 50vw);cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;contain:strict}
 .wave canvas{width:100%;height:100%;display:block}.wave:focus-visible{outline-offset:-5px}
 .wave i{position:absolute;left:0;top:0;background:#fff;will-change:transform}
