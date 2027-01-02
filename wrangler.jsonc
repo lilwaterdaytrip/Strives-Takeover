@@ -1,0 +1,9 @@
+// How Cloudflare runs the site and its server. See "Accounts and live counts" in HANDOFF.md.
+{
+  "name": "999-wrld",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-07-01",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+}

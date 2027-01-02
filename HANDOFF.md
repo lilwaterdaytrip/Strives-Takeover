@@ -10,14 +10,15 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - It is private, for him only. He asked on January 1, 2027 for his Filen link to be built in, so it lives in `link.js` and nowhere else. Everyone connects by themselves; there is no connect page. Anyone who can read that file can open the whole folder.
 - Push to GitHub whenever there is a rough draft.
 - Dark only. No stars, no Chicago flag blue and red: the owner hated them. Colour comes from the covers and the lit windows.
-- No posthumous songs in the games.
+- No posthumous songs in the games. A song with a session version from his lifetime, like Jeffrey, is not posthumous. Every other song must be there to guess, even when some facts are unknown.
 - Files in his library are only ever read, never renamed or changed.
 
 ## Done
 - Look: the Chicago flag design from the `own-look` branch (999 Log), merged January 1, 2027. Dark by default, light mode button, pale blue stripes, red stars, hard edges. Era pages and the Eras list keep each era's colours
 - Feel (`feel.js`, `feel.css`, from the owner's "App feel kit"): buttons squash, ring and hop, pages grow out of what was tapped and fold back to the same scroll position, tabs slide, swipe right goes back on a phone, hearts fly to Saved with Undo, a full-screen win for the daily song. Keep the kit's timings. Left out on purpose: blur, glowing shadows and the spotlight tour. Pages use the browser's view transitions, not copies of the page
 - Era pages lay out in blocks of 24 (`blocks` in `pages.js`), so the biggest era opens in about 14 ms
-- Home: news and newest leaks at the top (the owner wants these first), On this day (every song recorded, released or leaked on today's date in an earlier year; the owner asked for it on January 1, 2027), or a small random song card when that date has nothing, every song as a building in a night skyline, in recorded order, longest in the vault.
+- Extended files never count as songs, however they are named (`EXT` in `comp.js`). A folder of them is an album under Extended versions on the Albums page, with no era of its own
+- Home: news and newest leaks at the top (the owner wants these first), On this day (every song recorded, released or leaked on today's date in an earlier year; the owner asked for it on January 1, 2027), or a small random song card when that date has nothing, every song as a building in a night skyline, in recorded order, longest in the vault. The welcome section was left out so news and leaks stay first; how many people are here shows under the skyline.
 - Leaks: only what leaked since `SINCE` in `pages.js` (December 29, 2026, the owner's cut-off), newest first, with the studio sessions of those songs. Dates and exceptions are in `leaks.js`. Sessions show a zip picture, never a cover. Also Albums with singles, Saved (hearts)
 - News on Home and `#news`: posts live in `news.js`, one `## date headline` block each. The site also reads the copy on GitHub once per visit, from `main` (change `NEWSAT` in `pages.js` if the branch changes). If the repo goes private that read fails and only the copy shipped with the site shows
 - Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
@@ -38,6 +39,24 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 7. Shared sessions named "A + B" are attached to both songs; check a few by eye.
 8. Done: with the comp connected, every list and game uses only songs in the comp. To list official songs not found in it, run `W.known.filter(s => !s.files?.length).map(s => s.title)` in the browser console.
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
+
+## Accounts and live counts
+Built and tested on a computer, not yet running on Cloudflare. Until it is, the site hides all of it.
+- `server/worker.js`: the server. One Cloudflare Worker with one Durable Object that holds accounts, hearts, listening time, play counts and live connections. It is separate from the owner's other apps on purpose: never connect it to them or change them
+- `live.js`: the browser side. No timers: listening is counted from the player's own events, and the server sends a number only when it changes. What can't be sent waits on the device
+- Sign in is a name and a 16-character code, with no email. Each device has its own key, up to ten. Keys, codes and network addresses are only stored hashed
+- A play counts after 30 seconds, or half of a song shorter than a minute. Songs and original files count. Extended files, sessions and instrumentals never do
+- Play counts can be faked by someone determined, since guests count too. One network can add at most 240 an hour
+- Tests: `tests/server.py` (the server), `tests/live.py` (two people in a browser). Both need Deno and use `tests/server.js` in place of Cloudflare
+
+To put it online (the owner does this, signed in to Cloudflare):
+1. Workers & Pages, Create application, connect GitHub and pick this repo
+2. Name it `999-wrld`, the same as in `wrangler.jsonc`, and choose the branch `main`. Leave the build command empty
+3. Save and Deploy. The address it gives ends in `.workers.dev`; the site works there right away
+4. Put that address in `SERVER` at the top of `live.js`, so a copy opened from a computer uses it too
+
+## Future ideas
+- Play an entire studio session, with its takes in the order Juice recorded them. Not started. The sessions are zips of Pro Tools and other project files, some over 1 GB, so first check whether the audio files inside carry usable recording times or take numbers, and whether they can be read without downloading the whole zip
 
 ## Waiting on the owner
 - Make the GitHub repo private (it is public)

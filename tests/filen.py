@@ -21,16 +21,17 @@ C='1. Compilation/';Un=C+'2. Unreleased Discography/'
 ER=['8. Goodbye & Good Riddance (Sessions)','9. WRLD ON DRUGS (Sessions)','10. Death Race For Love (Sessions)','11. Outsiders (Sessions)','12. Posthumous','3. affliction (Sessions)']
 f(C+'1. Released Discography/7. Goodbye & Good Riddance','03 Lucid Dreams.mp3');f(C+'1. Released Discography/24. Singles & Features','734.mp3')
 f(Un+ER[0],'Lucid Dreams (v2).mp3');f(Un+ER[0],"Lean Wit' Me (v1).mp3");f(Un+ER[2],'Floating (v1.1).mp3');f(Un+ER[2],'Floating (v1.2).mp3')
-f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Lucid Dreams (Extended Outro).mp3');f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Only An Edit (Extended Outro).mp3');f(Un+ER[2],'Floating [Extended].mp3');f(C+'1. Released Discography/17. Fighting Demons (Extended Edition)','Cigarettes.mp3')
+f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Lucid Dreams (Extended Outro).mp3');f(C+'3. Misc. Discography/5. Legends Never Die (Extended Outro Version)','Only An Edit (Extended Outro).mp3');f(Un+ER[2],'Floating [Extended].mp3');f(Un+ER[2],'Floating Extended.mp3');f(Un+ER[2],'Floating - Extended Version.mp3');f(Un+ER[2],'Floating (Ext.).mp3');f(C+'1. Released Discography/17. Fighting Demons (Extended Edition)','Cigarettes (Extended).mp3');f(C+'1. Released Discography/17. Fighting Demons (Extended Edition)','Cigarettes.mp3')
 f(Un+ER[3],'Old Me (feat. Juice WRLD).mp3');f(Un+ER[4],'Ha-Ha (v2).mp3');f(Un+ER[1],'Ha Ha (v1).mp3');f('2. Original Files/8. WRLD ON DRUGS (Sessions)','juice wrld - haha 7.9.18.mp3');f(Un+ER[0],'Clouted (with 9DSVN).mp3')
 for n in('Night Shift (ProTools)','Old Me (ProTools)'):f('3. Studio Sessions/7. Goodbye & Good Riddance (Sessions)',n+'.zip',900_000_000)
+for n in('(v1)','(v2)','(Live)'):f(Un+ER[1],f'Stage Song {n}.mp3')
 f(Un+ER[2],"Servin' (v1.2).mp3");f(Un+ER[2],"Servin' (v1.3).mp3");f(Un+ER[0],'Night Shift (v1).mp3')
 for v in('(feat. Juice WRLD) [v1.3]','(feat. Juice WRLD) [v1.4]','(feat. Juice WRLD) [v1.5]','(feat. Juice WRLD) [v1.6]','(feat. Juice WRLD) [v1.7]','(v1)','(v1.1)','(v1.2)'):f(Un+ER[2],f'MoshPit {v}.mp3')
 f('2. Original Files/9. Death Race For Love (Sessions)','Juice Wrld - floating v1.2 (chalice).wav',46_000_000);f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - lean with it v1.0.mp3');f('2. Original Files/7. Goodbye & Good Riddance (Sessions)','juice wrld - dont talk v1.0.mp3')
 f('3. Studio Sessions/9. Death Race For Love (Sessions)','Floating (ProTools).zip',1_400_000_000);f('4. Instrumentals/3. Official Beat Stems/Lucid Dreams + Floating (Melody Stems)','kick.wav')
 if os.environ.get('WRLD_FACTS'): # one file for each real path in facts.js
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','facts.js'),encoding='utf-8').read().split('`')[1].split('\n'):
-        q,n=l.split('|')[0].rsplit('/',1);f(C+q,n.replace('?','_').replace(':','_'),11_960_000)
+        q,n=l.split('|')[0].rsplit('/',1);f(C+q,('Miracle (v1).mp3' if n=='Miracle.mp3' else n).replace('?','_').replace(':','_'),11_960_000) # one renamed since facts.js was made
 for i in range(5 if os.environ.get('WRLD_FACTS') else 60 if os.environ.get('WRLD_SMALL') else 1100):
     for v in range(1+i%3):f(Un+ER[i%6],f'Sample Song {i} (with Guest {i%9}) [v{v+1}].mp3')
 for i in range(5500):f('4. Instrumentals/1. Official Instrumentals/Z. RANDOMS',f'beat {i}.wav')

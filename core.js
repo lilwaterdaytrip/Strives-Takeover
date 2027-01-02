@@ -35,20 +35,21 @@ window.W = (() => {
   // Called again when the full list arrives (comp.js). recEra is the era he was in when he recorded it.
   const line = [], people = new Map();
   // Once the comp is in, every list is only what the comp has. Official songs it lacks stay in W.known, for links and matching.
+  const alive = f => f.kind === 'song' && !f.out && !!f.era && f.era !== 'POST'; // a version from when he was here
   function index(known) {
     const inComp = known.filter(s => s.files?.length), all = inComp.length ? inComp : known;
     W.known = known; W.all = all; line.length = 0; people.clear(); byId.clear();
     const live = eras.slice(0,10), pad = d => d.padEnd(8,'0');
     for (const s of known) {
       byId.set(s.id, s);
-      s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era;
+      s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era === 'POST' && s.files?.find(alive)?.era || s.era;
     }
     for (const s of all) {
       if (s.rec || s.files?.length) line.push(s);
       for (const p of s.prod) { const k = slug(p); if (!k) continue; if (!people.has(k)) people.set(k,{name:p,id:k,songs:[]}); const l = people.get(k).songs; if (l[l.length-1] !== s) l.push(s); }
     }
     // no known date: it sits in the middle of the era whose folder it is in
-    const mid = Object.fromEntries(eras.map(e => [e.code, e.code === 'POST' ? '20191209' : e.from.slice(0,4) === (e.to||'').slice(0,4) ? e.from.slice(0,4) + String(Math.round((+e.from.slice(4).padEnd(4,'0') + +e.to.slice(4))/2)).padStart(4,'0') : pad(e.to || e.from)])); const at = new Map(line.map(s => [s, s.rec ? pad(s.rec) : mid[s.era]]));
+    const mid = Object.fromEntries(eras.map(e => [e.code, e.code === 'POST' ? '20191209' : e.from.slice(0,4) === (e.to||'').slice(0,4) ? e.from.slice(0,4) + String(Math.round((+e.from.slice(4).padEnd(4,'0') + +e.to.slice(4))/2)).padStart(4,'0') : pad(e.to || e.from)])); const at = new Map(line.map(s => [s, s.rec ? pad(s.rec) : mid[s.recEra]]));
     line.sort((a,b) => at.get(a) < at.get(b) ? -1 : at.get(a) > at.get(b) ? 1 : 0);
   }
 
@@ -103,6 +104,7 @@ window.W = (() => {
   document.addEventListener('click', ev => { const b = ev.target.closest('[data-save]'); if (!b) return; const id = b.dataset.save; keep(kept.includes(id) ? kept.filter(x => x !== id) : [id, ...kept], id, b); });
   function keep(list, id, from) { const was = kept, on = list.includes(id); kept = list; store.set('saved', kept); for (const x of document.querySelectorAll('[data-save]')) if (x.dataset.save === id) x.setAttribute('aria-pressed', on); dispatchEvent(new CustomEvent('kept', {detail:{id, on, was, from}})); }
 
+  const setSaved = list => { if (list.join() === kept.join()) return; kept = list; store.set('saved', kept); for (const x of document.querySelectorAll('[data-save]')) x.setAttribute('aria-pressed', kept.includes(x.dataset.save)); if (W.now === 'saved') route(scrollY); }; // the account's own list
   const versions = s => (s.files || []).filter(f => f.kind === 'song').length;
   const under = s => { const n = versions(s); return n ? `${esc(era(s.era).name)}, ${n} version${n > 1 ? 's' : ''}` : 'Producer unknown'; };
   const row = (s, extra) => `<a class="row" href="#song-${s.id}">${sleeve(s)}<span class="t"><b>${esc(s.title)}</b><small>${esc(s.prod.slice(0,3).join(', ')) || under(s)}</small></span><span class="n">${extra ?? time(s.len)}</span></a>`;
@@ -125,6 +127,6 @@ window.W = (() => {
     scrollTo(0, y); dispatchEvent(new Event('settled')); // long lists draw the rows for that spot right away
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,disc,spin,fit,large,backdrop,colors,heart,keep,saved:() => kept,row,versions,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,disc,spin,fit,large,backdrop,colors,heart,keep,alive,saved:() => kept,setSaved,row,versions,page,route,go,MON};
 })();
 W.index(W.songs);

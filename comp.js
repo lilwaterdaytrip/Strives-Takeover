@@ -106,21 +106,22 @@
   const KIND = [[/^1\. Compilation/,'song'],[/^2\. Original Files/,'og'],[/^3\. Studio Sessions/,'session'],[/^4\. Instrumentals/,'inst']];
   // words in brackets that mean "another version of the same song"
   // Extended versions are session edits of real songs, so they never become songs themselves. An "Extended Edition" is a released album.
-  const isEdit = f => !/1\. Released Disc/.test(f.dir) && (/\bextended\b(?! edition)/i.test(f.dir) || /[\(\[{][^)\]}]*\bextended\b/i.test(f.name));
-  const VER = /\s*[\(\[{](?:v\d[\w.]*|extended(?: outro)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$/gi;
+  const EXT = /\bextended\b(?! edition)|[\(\[{]ext\.?[\)\]}]/i, isEdit = f => EXT.test(f.name) || !/1\. Released Disc/.test(f.dir) && EXT.test(f.dir);
+  const VER = /\s*[\(\[{](?:v\d[\w.]*|ext(?:ended[^)\]}]*|\.)?|sped up|slowed[^)\]}]*|preview|teaser|demo|live|lim|(?:tv|vinyl|cd) mix|pre-m(?:aster|ix)[^)\]}]*|instrumental|studio session|mix \d+|alt(?:ernate)?\b[^)\]}]*|(?:pro ?tools|logic|ableton)[^)\]}]*|(?:multi-track|melody|instrumental) stems?|trackouts?|album deliverables|audio files|melody)[\)\]}]|\s*\[\d+\]$|(?:\s+-)?\s+extended(?: (?:outro|version|mix|cut))?$/gi;
   const bare = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/([\)\]}]) \d$/,'$1').replace(/_(?=\s*(?:$|[\(\[]))/g,'?').replace(/_ /g,': ').replace(/([a-z])_([a-z]{1,2})\b/gi,"$1'$2").trim();
   const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
   const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
 
   // facts.js knows most comp files by name: when, where and with whom each was recorded. The same title can sit in two eras.
-  let facts; const plainName = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
+  let facts, bySong; const plainName = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
   function loadFacts() {
-    facts = new Map(); const list = t => t ? t.split(';') : [], put = (k, f) => facts.set(k, facts.has(k) && facts.get(k) !== f ? null : f); // null: two files share it, so it says nothing
-    for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); }
+    facts = new Map(); bySong = new Map(); const list = t => t ? t.split(';') : [], put = (k, f) => facts.set(k, facts.has(k) && facts.get(k) !== f ? null : f); // null: two files share it, so it says nothing
+    for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); const t = key(bare(path.slice(at+1)).replace(/^\d{2} (?=\S)/,''))+'|'+eraOf(path.slice(0,at)); bySong.has(t) ? bySong.get(t).push(f) : bySong.set(t, [f]); }
   }
   const factOf = f => { const k = plainName(f.name), cut = plainName(f.name.replace(/^\d{2} (?=\S)/,'')), e = '|'+eraOf(f.dir); return facts.get(k+e) || facts.get(cut+e) || facts.get(k) || facts.get(cut); };
   function applyFacts(s) {
-    const mp3 = lenFile(s), main = mp3 && factOf(mp3), all = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
+    const mp3 = lenFile(s), main = mp3 && factOf(mp3), own = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
+    const all = [...own, ...[...new Set((s.files||[]).filter(f => f.kind === 'song').map(f => key(f.label)+'|'+f.era))].flatMap(k => bySong.get(k) || [])]; // files get renamed (Miracle became Miracle (v1)), so the same title in the same era fills what is missing
     const first = k => all.find(f => f[k]?.length || f[k] > 0)?.[k]; // the version that plays speaks first, the others fill gaps
     if (!s.rec) s.rec = all.map(f => f.rec).filter(r => r.length === 8).sort()[0] || first('rec') || '';
     if (!s.prod.length) s.prod = first('prod') || []; if (!s.bpm) s.bpm = first('bpm') || 0; s.studios = first('studios') || []; s.eng = first('eng') || [];
@@ -163,6 +164,7 @@
     for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
     for (const f of files) { f.era ||= (f.kind === 'inst' ? '' : eraOf(f.dir)) || f.song?.era || '';
       if ((f.kind === 'song' || f.kind === 'edit') && /\.mp3$/i.test(f.name)) { const known = factOf(f)?.len || (f.out && f.song && !f.song.est && lenFile(f.song) === f ? f.song.len : 0); f.len = known || Math.round(f.size/40000); f.est = !known; if (!known) setLen(f, lens[f.id]); } }
+    C.extended = [...files.reduce((m, f) => f.kind === 'edit' && EXT.test(f.dir) ? m.set(f.dir, [...m.get(f.dir) || [], f]) : m, new Map())].map(([d, l]) => ({name:d.split('/').pop().replace(/^\d+\.\s*/,''), files:l.sort((a, b) => (a.song ? all.indexOf(a.song) : 1e9) - (b.song ? all.indexOf(b.song) : 1e9))})); // extended albums: to listen to, never counted as songs or albums
     C.files = files; return all;
   }
 
