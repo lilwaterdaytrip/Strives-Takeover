@@ -1,91 +1,108 @@
-import { API, CATALOGUE_MAX_AGE } from './config.js';
+import { ARTIST_ID, CATALOGUE_MAX_AGE } from './config.js';
+import { fold } from './ui.js';
 
-const memo = new Map();
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const APPLE = 'https://itunes.apple.com';
+const EDITION = /\s*[([][^)\]]*\b(edition|anniversary|deluxe|version|versions|extended|sped up|slowed|instrumental)\b[^)\]]*[)\]]/gi;
 
-async function request(url, tries = 2) {
-  let res;
-  try { res = await fetch(url, { signal: AbortSignal.timeout(20000) }); }
-  catch (e) {
-    if (tries > 0) { await sleep(800); return request(url, tries - 1); }
-    throw new Error('The song database did not answer. Check your connection and try again.');
-  }
-  if (res.status === 429 && tries > 0) {
-    await sleep(Math.min(60, Number(res.headers.get('Retry-After')) || 5) * 1000);
-    return request(url, tries - 1);
-  }
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body) {
-    const err = new Error(res.status === 404 ? 'That entry is not in the database.' : 'The song database returned an error. Try again in a minute.');
-    err.status = res.status;
-    throw err;
-  }
-  return body;
+const plainAlbum = name => name.replace(/ - (Single|EP)$/, '');
+/** 'Legends Never Die (5 Year Anniversary Edition)' -> 'Legends Never Die' */
+export const baseAlbum = name => plainAlbum(name).replace(EDITION, '').replace(/ 2\.0$/, '').trim();
+/** Same recording under different feature credits gives the same key; remixes stay apart. */
+export const songKey = title => fold(title.replace(/[([](feat\.?|with|ft\.?) [^)\]]*[)\]]/gi, ''));
+
+async function apple(path) {
+  const res = await fetch(`${APPLE}/${path}`, { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`Apple Music answered ${res.status}`);
+  return (await res.json()).results;
 }
 
-/** GET an API path such as '/eras'. Returns the whole body: { data, meta }. Kept in memory for the visit. */
-export function get(path) {
-  if (!memo.has(path)) {
-    const p = request(API + path);
-    memo.set(path, p);
-    p.catch(() => memo.delete(path));
+const byHim = x => /\bjuice wrld\b/i.test(x.artistName) && !/tribute|karaoke/i.test(x.artistName);
+
+/** Apple track rows -> one song per recording, keeping the explicit copy from the main album. */
+export function toSongs(tracks) {
+  const rank = x => (x.trackExplicitness === 'cleaned' ? 10 : 0) + (/ - Single$/.test(x.collectionName) ? 3 : / - EP$/.test(x.collectionName) ? 2 : baseAlbum(x.collectionName) !== x.collectionName ? 1 : 0);
+  const best = new Map(), first = new Map();
+  for (const x of tracks) {
+    if (x.kind !== 'song' || !byHim(x)) continue;
+    const k = songKey(x.trackName), date = x.releaseDate?.slice(0, 10) || '';
+    if (!best.has(k) || rank(x) < rank(best.get(k))) best.set(k, x);
+    if (!first.has(k) || date < first.get(k)) first.set(k, date);
   }
-  return memo.get(path);
+  return [...best].map(([k, x]) => ({ id: String(x.trackId), title: x.trackName, artist: x.artistName, album: baseAlbum(x.collectionName), albumId: String(x.collectionId), cover: x.artworkUrl100,
+    preview: x.previewUrl, date: first.get(k), ms: x.trackTimeMillis, url: x.trackViewUrl }));
 }
 
-/** GET every page of a list. Returns one flat array. */
-export async function getAll(path, limit = 200) {
-  const join = path.includes('?') ? '&' : '?';
-  const first = await get(`${path}${join}limit=${limit}`);
-  const out = [...first.data];
-  const offsets = [];
-  for (let o = limit; o < (first.meta?.total ?? 0); o += limit) offsets.push(o);
-  for (let i = 0; i < offsets.length; i += 6) {
-    const pages = await Promise.all(offsets.slice(i, i + 6).map(o => get(`${path}${join}limit=${limit}&offset=${o}`)));
-    pages.forEach(p => out.push(...p.data));
+/** Apple collections and tracks -> releases, newest first. Other editions hang off the main one. */
+export function toAlbums(collections, tracks) {
+  const on = new Map();
+  for (const x of tracks) if (x.kind === 'song') on.set(x.collectionId, [...(on.get(x.collectionId) || []), x]);
+  const groups = new Map();
+  for (const c of collections) {
+    const list = on.get(c.collectionId);
+    if (!list || c.collectionExplicitness === 'cleaned') continue; // Apple lists some releases it will not give tracks for.
+    const k = fold(baseAlbum(c.collectionName));
+    const a = { id: String(c.collectionId), name: plainAlbum(c.collectionName), artist: c.artistName, kind: / - Single$/.test(c.collectionName) ? 'single' : / - EP$/.test(c.collectionName) ? 'ep' : 'album', cover: c.artworkUrl100, date: c.releaseDate.slice(0, 10), url: c.collectionViewUrl,
+      tracks: [...list].sort((p, q) => p.discNumber - q.discNumber || p.trackNumber - q.trackNumber).map(x => ({ id: String(x.trackId), n: x.trackNumber, title: x.trackName, artist: x.artistName, cover: x.artworkUrl100, preview: x.previewUrl, ms: x.trackTimeMillis, url: x.trackViewUrl, date: x.releaseDate?.slice(0, 10) })) };
+    const g = groups.get(k) || [];
+    if (!g.some(o => fold(o.name) === fold(a.name) && o.tracks.length === a.tracks.length)) g.push(a);
+    groups.set(k, g);
   }
-  return out;
+  return [...groups.values()].map(g => { g.sort((a, b) => a.name.length - b.name.length || b.tracks.length - a.tracks.length); return { ...g[0], editions: g.slice(1) }; })
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/* The full song list is about 2 MB, so it is kept in IndexedDB between visits. */
-const db = () => new Promise((ok, no) => {
-  const r = indexedDB.open('songlog', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('kv');
-  r.onsuccess = () => ok(r.result);
-  r.onerror = () => no(r.error);
-});
-const kv = async (mode, fn) => {
-  const d = await db();
-  return new Promise((ok, no) => {
-    const r = fn(d.transaction('kv', mode).objectStore('kv'));
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => no(r.error);
+/** data/leaks.json -> songs. Titles only: there is no audio behind them. */
+export function toLeaks({ eras, songs }) {
+  const used = new Map();
+  return songs.map(([title, era, added]) => {
+    const slug = `leak-${fold(`${eras[era]} ${title}`).replace(/ /g, '-')}`, n = (used.get(slug) || 0) + 1;
+    used.set(slug, n);
+    return { id: n > 1 ? `${slug}-${n}` : slug, title, leak: true, era: eras[era], date: added };
   });
-};
+}
+
+const key = 'apple2';
+function stored() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+const isFresh = old => old && Date.now() - old.at < CATALOGUE_MAX_AGE;
+/** Run fn once and share the answer. A failure is forgotten, so the next page asks again. */
+const once = fn => { let p; return () => p ??= fn().catch(e => { p = undefined; throw e; }); };
+const searchSongs = once(() => apple('search?term=juice+wrld&entity=song&attribute=artistTerm&limit=200'));
+const leakFile = once(() => fetch('data/leaks.json').then(r => r.json()));
+const noLeaks = () => ({ eras: [], songs: [] });
+
+/** Just enough for the home page. Apple's first answer already holds most songs, so a first visit does not wait for every album. */
+export async function opening() {
+  const old = stored();
+  const [songs, raw] = await Promise.all([old ? old.songs : searchSongs().then(toSongs).catch(() => []), leakFile().catch(noLeaks)]);
+  catalogue();
+  return { songs, leaks: toLeaks(raw) };
+}
+
+async function fetchApple() {
+  const old = stored();
+  if (isFresh(old)) return old;
+  try {
+    const [collections, features] = await Promise.all([apple(`lookup?id=${ARTIST_ID}&entity=album&limit=200`), searchSongs()]);
+    const albums = collections.filter(c => c.wrapperType === 'collection' && c.collectionExplicitness !== 'cleaned');
+    const ids = albums.map(c => c.collectionId), half = Math.ceil(ids.length / 2);
+    const tracks = (await Promise.all([ids.slice(0, half), ids.slice(half)].filter(x => x.length).map(x => apple(`lookup?id=${x.join(',')}&entity=song&limit=200`)))).flat();
+    const fresh = { at: Date.now(), songs: toSongs([...tracks, ...features]), found: toSongs(features), albums: toAlbums(albums, tracks) };
+    try { localStorage.setItem(key, JSON.stringify(fresh)); } catch {}
+    return fresh;
+  } catch (e) {
+    console.warn(e);
+    return old || { songs: [], albums: [], found: [], down: true };
+  }
+}
 
 let cat;
-/** Every song entry (see README for the shape). Array has .byId (Map) and .byFamily (Map of arrays). */
+/** { released, leaks, eras, albums, byId, down }. Leaks still load when Apple Music does not answer. */
 export function catalogue() {
-  cat ??= load();
-  cat.catch(() => { cat = undefined; });
+  cat ??= (async () => {
+    const [a, raw] = await Promise.all([fetchApple(), leakFile().catch(noLeaks)]);
+    const leaks = toLeaks(raw);
+    if (a.down) cat = undefined; // Ask again on the next page.
+    return { released: a.songs, albums: a.albums, leaks, eras: raw.eras, down: a.down, byId: new Map([...a.found, ...a.albums.flatMap(x => [x, ...x.editions]).flatMap(x => x.tracks.map(t => ({ ...t, album: baseAlbum(x.name), albumId: x.id }))), ...a.songs, ...leaks].map(s => [s.id, s])) };
+  })();
   return cat;
-}
-async function load() {
-  const saved = await kv('readonly', s => s.get('songs')).catch(() => null);
-  if (saved && Date.now() - saved.at < CATALOGUE_MAX_AGE) return index(saved.songs);
-  try {
-    const songs = await getAll('/songs');
-    kv('readwrite', s => s.put({ at: Date.now(), songs }, 'songs')).catch(() => {});
-    return index(songs);
-  } catch (e) {
-    if (saved) return index(saved.songs);
-    throw e;
-  }
-}
-function index(songs) {
-  const list = [...new Map(songs.map(s => [s.id, s])).values()];
-  list.byId = new Map(list.map(s => [s.id, s]));
-  list.byFamily = Map.groupBy ? Map.groupBy(list, s => s.family)
-    : list.reduce((m, s) => m.set(s.family, [...(m.get(s.family) || []), s]), new Map());
-  return list;
 }

@@ -1,38 +1,19 @@
-import { get, catalogue } from '../api.js';
-import { h, cover, pill, saveButton, songRow, fmtDate, icon, ERAS } from '../ui.js';
+import { catalogue } from '../api.js';
+import { h, fold, band, fmtDate, fmtLength, saveButton, songRow, appleLink } from '../ui.js';
+import { playButton, canPlay } from '../player.js';
 
-const KINDS = { recorded: 'Recorded', previewed: 'Previewed', released: 'Released', surfaced: 'Surfaced' };
-const QUALITY = { cdq: 'CD quality', hq: 'High quality', lq: 'Low quality' };
-/* The tracker writes [?] for the parts of an address nobody knows. */
-const place = t => t?.replace(/\[\?\],?\s*/g, '').trim();
-/* Ranges such as "August 4-5, 2018" exist only in the tracker's own text. */
-const when = d => /^[A-Z].*\d-\d/.test(d.text || '') ? d.text : fmtDate(d);
-const names = list => list?.map(p => p.name).join(', ');
+/** 'Lucid Dreams (Remix) [feat. Lil Uzi Vert]' -> 'lucid dreams' */
+export const family = title => fold(title.replace(/[([{][^)\]}]*[)\]}]/g, '')) || fold(title);
 
 export default async function song({ id }) {
-  // The song list adds each other version's own cover, date and length. The page works without it.
-  const [{ data: s }, all] = await Promise.all([get(`/songs/${encodeURIComponent(id)}`), catalogue().catch(() => null)]);
-  const moments = Object.keys(KINDS).filter(k => s.dates?.[k]).map(k => [k, s.dates[k]])
-    .sort(([, a], [, b]) => (a.date || '9').localeCompare(b.date || '9'));
-  const facts = [['Producers', names(s.credits?.producers)], ['Engineers', names(s.credits?.engineers)], ['Recorded at', place(s.location)], ['Project', s.projectName && (s.project ? h('a', { href: `#/albums/${encodeURIComponent(s.project)}` }, s.projectName) : s.projectName)], ['Type', s.type],
-    ['Length', s.duration?.text], ['Tempo', s.bpm && `${s.bpm} BPM`], ['Key', s.key], ['Quality', QUALITY[s.quality] || s.quality?.toUpperCase()], ['Also known as', s.altTitles?.join(', ')]].filter(([, v]) => v);
-  const rows = list => h('ul', { class: 'songs' }, list.map(v => songRow({ ...all?.byId.get(v.id), ...v }, { note: v.label || v.roleLabel })));
-  const group = (title, list) => list?.length > 0 && h('section', { class: 'card' }, h('div', { class: 'head-row' }, h('h2', null, title)), rows(list));
-  const others = s.versions?.entries?.filter(v => v.id !== s.id), sessions = s.versions?.sessions?.filter(v => v.id !== s.id);
-  return { title: s.title, wall: s.cover, node: h('div', { class: 'stack' },
-    h('section', { class: 'card song-head' },
-      cover(s.cover, 232),
-      h('div', { class: 'song-id' },
-        h('p', { class: 'sub' }, [s.artists, s.versionLabel].filter(Boolean).join(', ')),
-        h('h1', null, s.title),
-        h('div', { class: 'facts' }, pill(s.status), ERAS[s.era] && h('a', { href: `#/songs?era=${s.era}` }, ERAS[s.era]), s.duration?.text && h('span', null, s.duration.text))),
-      h('div', { class: 'acts' }, h('a', { class: 'btn quiet', href: '#/songs' }, icon('songs'), 'All songs'), saveButton(s))),
-    h('section', { class: 'card' }, h('div', { class: 'head-row' }, h('h2', null, 'What happened to it')),
-      moments.length ? h('ol', { class: 'moments' }, moments.map(([k, d]) => h('li', { class: k }, h('b', null, KINDS[k]), h('span', null, when(d)))))
-        : h('p', { class: 'sub' }, 'No dates are known for this one.')),
-    h('div', { class: s.notes?.length ? 'stack song-info' : 'stack' },
-      h('section', { class: 'card' }, h('div', { class: 'head-row' }, h('h2', null, 'Details')),
-        facts.length ? h('dl', { class: 'details' }, facts.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))) : h('p', { class: 'sub' }, 'Nothing else is known about this one.')),
-      s.notes?.length > 0 && h('section', { class: 'card notes' }, h('div', { class: 'head-row' }, h('h2', null, 'Notes')), s.notes.map(n => h('p', null, n)))),
-    group('Other versions', others), group('Studio sessions', sessions), group('Also in', s.versions?.alsoIn)) };
+  const cat = await catalogue(), s = cat.byId.get(id);
+  if (!s) throw Object.assign(new Error(cat.down ? 'Apple Music did not answer. Reload to try again.' : 'That song is not on the site.'), { status: cat.down ? 0 : 404 });
+  const same = [...cat.released, ...cat.leaks].filter(x => x.id !== id && family(x.title) === family(s.title));
+  const text = s.leak ? `${s.era} era. Added to the archive ${fmtDate(s.date)}. Listed by title only, there is no audio here.`
+    : [s.artist, fmtDate(s.date), fmtLength(s.ms)].filter(Boolean).join(', ');
+  return { title: s.title, node: h('div', null,
+    band({ art: s.cover, kicker: s.leak ? 'Leak' : 'Released', title: s.title, text,
+      actions: [canPlay(s) && playButton(s, { cls: 'btn red', label: 'Play preview' }), s.albumId && cat.albums.some(a => a.id === s.albumId || a.editions.some(e => e.id === s.albumId)) && h('a', { class: 'btn line', href: `#/albums/${s.albumId}` }, s.album),
+        s.leak && h('a', { class: 'btn line', href: `#/leaks?era=${encodeURIComponent(s.era)}` }, 'More from this era'), appleLink(s.url), saveButton(s)] }),
+    same.length > 0 && h('section', { class: 'wrap' }, h('div', { class: 'head' }, h('h2', null, 'Other versions')), h('ul', { class: 'songs' }, same.map(x => songRow(x))))) };
 }

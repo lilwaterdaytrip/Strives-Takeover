@@ -3,41 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://juicewrld.io; img-src 'self' data: https://juicewrld.io; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://itunes.apple.com; img-src 'self' data: https://*.mzstatic.com; media-src https://audio-ssl.itunes.apple.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="description" content="A fan-made record of every known Juice WRLD song: when it was made, who made it, and what happened to it.">
+<meta name="description" content="A fan-made Juice WRLD site: play a random song, browse every release, and keep up with the newest leaks.">
 <title>999 Log</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://itunes.apple.com" crossorigin>
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/home.css">
-<link rel="stylesheet" href="css/tracker.css">
-<link rel="stylesheet" href="css/browse.css">
-<link rel="stylesheet" href="css/extras.css">
+<link rel="stylesheet" href="css/pages.css">
 <script src="js/theme.js"></script>
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="wall" id="wall" aria-hidden="true"></div>
-<aside class="side" id="side" popover aria-label="Site">
-  <a class="brand" href="#/"><img src="icon.svg" alt="" width="28" height="28"><span data-brand>999 Log</span></a>
+<header class="flag">
+  <a class="brand" href="#/" id="brand">999 Log</a>
   <nav class="nav" id="nav" aria-label="Main"></nav>
-</aside>
-<div class="stage">
-  <header class="top">
-    <a class="brand" href="#/"><img src="icon.svg" alt="" width="28" height="28"><span class="sr" data-brand>999 Log</span></a>
-    <span class="here" id="here"></span>
-    <form class="find" id="find" role="search">
-      <label class="sr" for="q">Search songs</label>
-      <input id="q" type="search" placeholder="Search songs" autocomplete="off">
-    </form>
-    <button class="btn quiet square" id="theme" type="button"></button>
-  </header>
-  <noscript><p style="padding:2rem">This site needs JavaScript turned on to load the song list.</p></noscript>
-  <main id="main" tabindex="-1"></main>
-  <footer class="foot" id="foot"></footer>
-</div>
-<nav class="tabs" id="tabs" aria-label="Quick links"></nav>
+  <form class="find" id="find" role="search">
+    <label class="sr" for="q">Search songs and leaks</label>
+    <input id="q" type="search" placeholder="Search" autocomplete="off">
+  </form>
+  <button class="theme" id="theme" type="button"></button>
+</header>
+<noscript><p style="padding:2rem">This site needs JavaScript turned on to load the songs.</p></noscript>
+<main id="main" tabindex="-1"></main>
+<footer class="foot" id="foot"></footer>
+<aside class="player" id="player" aria-label="Player" hidden></aside>
 </body>
 </html>
