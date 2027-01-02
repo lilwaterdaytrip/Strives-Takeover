@@ -5,10 +5,9 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 ## The owner's rules
 - Never put the owner's name or email in any file, comment or commit. The repo is public.
 - It can not lag at all. No frameworks, blur, shadows, background timers or polling. Long lists only draw the rows on screen. Measure before shipping.
-- The song list comes from his own comp on Filen, not from juicewrld.io.
+- The song list comes from his own comp on Filen. Don't use or name any other Juice WRLD site or its API.
 - Released and unreleased songs are both in. No spreadsheet page.
 - It is private, for him only. He asked on January 1, 2027 for his Filen link to be built in, so it lives in `link.js` and nowhere else. Everyone connects by themselves; there is no connect page. Anyone who can read that file can open the whole folder.
-- juicewrld.io and juicewrldapi.com are inspiration. Ours should be better.
 - Push to GitHub whenever there is a rough draft.
 - Dark only. No stars, no Chicago flag blue and red: the owner hated them. Colour comes from the covers and the lit windows.
 - No posthumous songs in the games.
@@ -34,7 +33,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 2. The owner connected his real comp on January 1, 2027. He has not reported back on how it runs yet.
 3. A copy is on his Windows PC in `Downloads/Strives-Takeover`. Opening `index.html` from disk is tested in Chrome: it connects, plays and remembers the comp. Chrome logs two harmless font preload errors that way. The Mac is not set up.
 4. Done: mp3s start from a small first read and are fed in while the rest downloads (`streamMp3` in `files.js`). Wavs start on their first 4 MB, then the whole file takes over, which can be a tiny gap. m4a and flac still download fully first. Songs and era pages list every file on its own row, by era, A to Z; Home, search and games still use one entry per song.
-5. Done: dates, lengths, producers, tempo, studios and engineers come from `facts.js`, matched by comp file name. It is made by `tests/facts.py` from the juicewrldapi.com public API (run it again for new songs). Songs it lacks get their length from the mp3's own header. The owner first offered Darthh's Juice WRLD Discography Tracker on Google Sheets, but its owner has copying and downloading turned off. If he gets a copy of it, compare the two.
+5. Done: dates, lengths, producers, tempo, studios and engineers come from `facts.js`, matched by comp file name. It is a fixed file now: add new songs by hand. Songs it lacks get their length from the mp3's own header. The owner first offered Darthh's Juice WRLD Discography Tracker on Google Sheets, but its owner has copying and downloading turned off. If he gets a copy of it, compare the two.
 6. About 700 original files and 38 sessions don't match a song yet. They still show under Original files and Studio sessions on Songs.
 7. Shared sessions named "A + B" are attached to both songs; check a few by eye.
 8. Done: with the comp connected, every list and game uses only songs in the comp. To list official songs not found in it, run `W.known.filter(s => !s.files?.length).map(s => s.title)` in the browser console.

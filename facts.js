@@ -1,4 +1,4 @@
-// Recording facts per comp file, from the public API of juicewrldapi.com, January 2027. Made by tests/facts.py.
+// Recording facts per comp file, as of January 2027. Add new songs by hand.
 // path|recorded|seconds|producers|bpm|studios|engineers
 window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924|251|Spaycjones|129|Enviyon Entertainment|Romel Williams
 1. Released Discography/1. JUICED UP THE EP/Pretty Boy.mp3|20160125|215|MXS BEATS & BXVST|116|Enviyon Entertainment|Romel Williams

@@ -16,4 +16,4 @@ Plain HTML, CSS and JavaScript. Nothing to install or build. Serve the folder wi
 
 Speed rules: no frameworks, no blur or shadows, no background timers, and long lists only draw the rows on screen.
 
-Dates and credits for official releases come from the public APIs of [juicewrld.io](https://juicewrld.io) and [juicewrldapi.com](https://juicewrldapi.com), January 2027. Not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. The site hosts no music.
+Dates and credits were looked up in January 2027. Not affiliated with Grade A Productions, Interscope Records or the Juice WRLD estate. The site hosts no music.

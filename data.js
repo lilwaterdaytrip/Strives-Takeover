@@ -1,4 +1,4 @@
-// Official releases only. Facts from juicewrld.io and juicewrldapi.com public APIs, Jan 1 2027.
+// Official releases only. Facts as of Jan 1 2027.
 // "@project slug|name|release date|era" then "title|recorded|seconds|producers|bpm|release override|era override"
 window.RAW = `@juiced-up-the-ep|JUICED UP THE EP|20160131|JUTE
 I SWEAR|20150924|251|Spaycjones|129
