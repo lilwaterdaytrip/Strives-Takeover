@@ -3,6 +3,7 @@
 The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, branch `wrld-draft`, folder `wrld/`. Plain HTML, CSS and JavaScript, no build step. `main` holds an older, separate site called "999 Log"; leave it alone until the owner decides.
 
 ## The owner's rules
+- Never put the owner's name or email in any file, comment or commit. The repo is public.
 - It can not lag at all. No frameworks, blur, shadows, background timers or polling. Long lists only draw the rows on screen. Measure before shipping.
 - The song list comes from his own comp on Filen, not from juicewrld.io.
 - Released and unreleased songs are both in. No spreadsheet page.
