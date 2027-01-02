@@ -1594,3 +1594,5 @@ DRFL|The Bee's Knees (TV Mix) [v1];Bee's Knees
 WOD|don't care (with SYKI);Aye Woah
 WOD|pop-punkstar (with SYKI);Pop-Punk☆;YER YER YER
 WOD|whimpers in the darkness (with SYKI);Whimpers Old In The Distance`;
+// Two comp files that are one song, one a line: era|the song's name|its other file name (the first can be the OG file name).
+window.SAME = String.raw`DRFL|Doubting Me|Believe`;

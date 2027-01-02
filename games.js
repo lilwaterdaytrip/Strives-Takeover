@@ -12,7 +12,7 @@
   function stock() {
     comp = W.comp?.connected ? 'plain' : ''; deck = null; real = W.all.filter(s => !filler.test(s.title) && !post(s));
     pool = comp ? real.filter(s => s.len) : real.filter(s => s.rec.length === 8 && s.bpm && s.len && s.prod.length); // every clue is known
-    asked = pool; const known = comp ? pool.filter(s => facts5(s) > 2) : []; if (known.length >= 30) { comp = 'facts'; asked = known; } // every song can be guessed; the answer always has at least three of the five facts
+    asked = pool; const known = comp ? pool.filter(s => dated(s) && facts5(s) > 2) : []; if (known.length >= 30) { comp = 'facts'; asked = known; } // every song can be guessed; the answer always has its recording date and at least two of the other four facts
     sized = comp ? real.filter(s => s.len) : pool;
     placed = comp ? real : pool;
   }
@@ -27,6 +27,14 @@
 
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const shuffle = (a, r = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Deals every song once with the eras spread out: each era's songs sit at even steps through the deck, and no era comes twice in a row.
+  function deal(songs, r) {
+    const by = new Map(), line = [], out = []; for (const s of shuffle(songs, r)) by.has(s.recEra) ? by.get(s.recEra).push(s) : by.set(s.recEra, [s]);
+    for (const l of by.values()) { const from = r() * .4; l.forEach((s, i) => line.push([(i + from + r() * .6) / l.length, s])); }
+    line.sort((a, b) => a[0] - b[0]);
+    while (line.length) { const last = out.at(-1)?.recEra, i = line.findIndex(x => x[1].recEra !== last); out.push(line.splice(Math.max(0, i), 1)[0][1]); }
+    return out;
+  }
   const day = d => `${W.MON[+d.slice(4,6) - 1].slice(0,3)} ${+d.slice(6)}, ${d.slice(0,4)}`;
   const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const slide = (el, from, ms = 160) => { if (!calm.matches && el.animate) el.animate([from, {transform:'none', opacity:1}], {duration:ms, easing:'ease-out'}); };
@@ -47,7 +55,7 @@
   const dayNumber = d => Math.round(Date.UTC(+d.slice(0,4), +d.slice(4,6) - 1, +d.slice(6)) / 864e5);
   // one fixed shuffle, one song a day, so nothing repeats until every song has had a turn
   const dailySong = d => { const s = store.get('daily', null), kept = s && s.day === d && (s.comp || '') === comp && W.byId.get(s.answer); if (kept && !post(kept)) return kept; // new uploads mustn't change today's song
-    deck = deck || shuffle(asked.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
+    deck = deck || deal(asked.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
   const dailyState = d => { const s = store.get('daily', null); return s && s.day === d && (s.comp || '') === comp && !(W.byId.has(s.answer) && post(W.byId.get(s.answer))) && Array.isArray(s.guesses) ? {day:d, guesses:s.guesses.filter(id => W.byId.has(id)).slice(0, MAX)} : {day:d, guesses:[]}; };
   const streak = d => { const s = store.get('streak', {n:0, best:0, last:''}); return {...s, now: s.last && dayNumber(d) - dayNumber(s.last) <= 1 ? s.n : 0}; };
   const streakText = d => { const s = streak(d); return s.best ? `Streak ${many(s.now, 'day')}, best ${s.best}` : 'No streak yet'; };
@@ -75,8 +83,11 @@
   const pips = (n, won) => `<span class="g-pips" aria-hidden="true">${Array.from({length:MAX}, (_, i) => `<i class="${i < n ? won && i === n - 1 ? 'g-won' : 'g-used' : ''}"></i>`).join('')}</span>`;
 
   // Unlimited: the daily game with no end. Every song comes up once before any repeats.
-  let pile = [], pileOf = null;
-  const draw = songs => { if (pileOf !== songs || !pile.length) { pileOf = songs; pile = shuffle(songs); } return pile.pop(); };
+  let pile = [], pileOf = null, pileSeed;
+  const draw = songs => { // the place in the deck is kept, so reopening the site carries on instead of shuffling again
+    let at = store.get('deck', null); if (!at || at.n !== songs.length || !(at.i < at.n)) at = {seed:Math.random(), n:songs.length, i:0};
+    if (pileOf !== songs || pileSeed !== at.seed) { pileOf = songs; pileSeed = at.seed; pile = deal(songs.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng(at.seed)); }
+    const s = pile[at.i]; store.set('deck', {...at, i:at.i + 1}); return s; };
   const tally = () => store.get('unlimited', {played:0, won:0, run:0, best:0});
   const tallyText = () => { const t = tally(); return t.played ? `Solved ${t.won} of ${t.played}. Streak ${t.run}, best ${t.best}` : 'No songs played yet'; };
   const count = won => { const t = tally(); t.played++; if (won) { t.won++; t.run++; t.best = Math.max(t.best, t.run); } else t.run = 0; store.set('unlimited', t); };

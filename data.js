@@ -4,7 +4,7 @@ window.RAW = `@juiced-up-the-ep|JUICED UP THE EP|20160131|JUTE
 I SWEAR|20150924|251|Spaycjones|129
 Pretty Boy|20160125|215|MXS BEATS & BXVST|116
 Too Smooth|20160125|204|IGNORVNCE Beats|172
-RUNNAWAY FREESTYLE|2015|343|Ye West, Emile Haynie, Jeff Bhasker & Mike Dean|172
+RUNNAWAY FREESTYLE|20151025|343|Ye West, Emile Haynie, Jeff Bhasker & Mike Dean|172
 WOAH|20150927|240|Canis Major|100
 @affliction|affliction|20170217|AFF
 ROCKSTAR GIRL|20170216|141|Dorien Theus|152
@@ -102,7 +102,7 @@ Blood On My Jeans|20190714|154|Gezin, Max Lord & Strapazoot|118
 Tell Me U Luv Me (with Trippie Redd)|20191022|180|Nick Mira, Khaled Rohaim & Oktanner|128
 Hate The Other Side (with Polo G) [feat. The Kid LAROI]|20191008|160|KSHMR & Marshmello|180
 Get Through It (Interlude)|20190826|20|Hylton Mowday & Khaled Rohaim|112
-Life's A Mess (feat. Halsey)|201909|202|Charlie Handsome, Frank Knuckles, Heavy Mellow, Khaled Rohaim, Rex Kudo & Rick Rubin|144
+Life's A Mess (feat. Halsey)|20190925|202|Charlie Handsome, Frank Knuckles, Heavy Mellow, Khaled Rohaim, Rex Kudo & Rick Rubin|144
 Come & Go (with Marshmello)|20181130|205|Gezin & Marshmello|144
 I Want It|20180808|173|1Mind, Dre Moon & Tyler Turner|162
 Fighting Demons|20190522|200|Dorien Theus & Nick Mira|162
@@ -155,7 +155,7 @@ KTM Drip|20181117|240|Dorien Theus & Nick Mira|162
 Love Letter|20181119|159|Dorien Theus & Nick Mira|167
 Condone It|20181219|180|Boi-1da, Jahaan Sweet, TBHits & Tone Jones|132
 Goodbye||161|Benny Blanco, Cashmere Cat & Blake Slatkin|152
-Party By Myself|201908|198|Charlie Handsome, Joe Reeves & Rex Kudo|116
+Party By Myself|20190827|198|Charlie Handsome, Joe Reeves & Rex Kudo|116
 Adore You|20190429|167|MjNichols & Nick Mira|88
 Celebrate (feat. Offset)|20190730|180|Metro Boomin|152
 Jeffrey|20180331|175|Nick Mira|159

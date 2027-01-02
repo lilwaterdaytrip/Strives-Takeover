@@ -359,7 +359,11 @@ def names(br): # same title, different songs; one song, several names. Needs WRL
     pg=page(br);join(pg);pg.wait_for_function('W.comp.connected');S=pg.evaluate("W.all.filter(s=>/^paranoid/.test(s.id)).map(s=>[s.title,s.recEra,s.rec])");ok('two Paranoids are two songs',sorted(x[1] for x in S)==['BDM','OUT'],S)
     ok('versions of one song stay together',pg.evaluate("['misery-avenue','to-the-face'].every(i=>W.all.filter(s=>s.id.startsWith(i)).length===1)"));ok('a split song keeps its own date',pg.evaluate("W.all.filter(s=>s.title==='Late Night').map(s=>s.rec).sort()")==['20181223','20190112'])
     go(pg,'play-daily');H="[...document.querySelectorAll('.g-opt')].map(o=>o.textContent)"
-    for q,w in(('paranoid','Paranoid (with G Herbo)'),('g herbo','(with G Herbo)'),('embarrassed','also called Embarrassed')):pg.fill('#g-q',q);h=pg.evaluate(H);ok('the game finds '+q,any(w in x for x in h),h)
+    for q,w in(('paranoid','Paranoid (with G Herbo)'),('g herbo','(with G Herbo)'),('embarrassed','also called Embarrassed'),('wont hurt','Won\'t Hurt'),('won’t hurt','Won\'t Hurt'),('bees knees','The Bee\'s Knees'),('goyard','Goyard')):pg.fill('#g-q',q);h=pg.evaluate(H);ok('the game finds '+q,any(w in x for x in h),h)
+    C=pg.evaluate("W.all.filter(s=>s.title==='Cheat Code').map(s=>[s.recEra,s.rec]).sort()");ok('two Cheat Codes, each in its own folder era',C==[['DRFL','20181112'],['OUT','']],C)
+    s=pg.evaluate("W.all.filter(s=>/^(Believe|Doubting Me)$/.test(s.title)).map(s=>[s.title,s.rec,s.prod.join(),s.bpm,(s.aka||[]).includes('Believe')])");ok('Believe and Doubting Me are one song',s==[['Doubting Me','20190212','Hit-Boy',156,True]],s)
+    def deck():go(pg,'games');go(pg,'play-practice');return pg.evaluate("W.store.get('deck')")
+    a=deck();b=deck();pg.reload();pg.wait_for_function('W.comp.connected');d=deck();ok('the deck carries on instead of shuffling again',a['seed']==b['seed']==d['seed'] and a['i']<b['i']<d['i'],[a,b,d])
 def sessions(br): # a pretend Pro Tools zip: two tracks, past midnight, with things that are not takes
     import io,zipfile,struct,wave
     def wav(date,clock,secs=.8,hz=44100):

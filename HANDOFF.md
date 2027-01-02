@@ -26,6 +26,10 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 - Group buys: `#buys`, from `buys.js`, one `## name` block each, read fresh from GitHub like the news. Past the end date they move to Finished
 - My files opens the comp folder by folder, laid out and numbered like the folder itself. Each folder is its own address (`#files-` and the path), so Back works. Search looks inside the open folder. A session's row plays the whole session. Music from this computer is still one list
 - Two different songs can share a title (two Paranoids, two Pesos). `comp.js` splits them when the day, producers and tempo in `facts.js` all differ. Songs also go by other names (the comp's Rebel is My Year): `alts.js` lists them, and every search and the daily game find a song by any of them
+- Names come from the comp's files first, then the tracker fills in what is missing. Two comp files that are one song (Believe is the OG file name of Doubting Me) go in `SAME` in `alts.js`
+- A song's era is the comp folder it sits in, even when its recording date falls in another era. A date in `facts.js` that starts with `?` is one the owner says is wrong: it still tells songs apart, but is never shown
+- The answer in the daily song and Unlimited always has its full recording date; songs without one can still be guessed. `deal` in `games.js` spreads the eras so none comes twice in a row, and Unlimited keeps its place in the deck after a reload
+- Searches ignore apostrophes (`W.norm`): wont hurt finds Won't Hurt
 - Songs: separate Released, Unreleased, Session edits, Original files, Studio sessions and Instrumentals lists, each with search and sort. Extended versions are session edits (`edit` files in `comp.js`): never songs, so not in games, counts, eras or Leaks. Original files show a plain tile, never a cover
 - Also, eras, people, song pages, search on Ctrl K
 - Games: daily song, practice, higher or lower, put in order, blind ranking

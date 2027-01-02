@@ -18,7 +18,7 @@ window.W = (() => {
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const slug = s => s.toLowerCase().replace(/&/g,'and').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const norm = s => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,' ').trim();
+  const norm = s => s.toLowerCase().normalize('NFKD').replace(/['’‘ʼ`]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
   const short = t => t.replace(/\s*[\(\[{][^)\]}]*(feat\.|with |ft\.)[^)\]}]*[\)\]}]/gi,'').trim();
   const prods = s => s ? s.replace('The Monsters & Strangerz','The Monsters + Strangerz').split(/,\s*|\s+&\s+/).map(p => p.replace(' + ',' & ').trim()).filter(Boolean) : [];
 
@@ -43,6 +43,7 @@ window.W = (() => {
     for (const s of known) {
       byId.set(s.id, s);
       s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era === 'POST' && s.files?.find(alive)?.era || s.era;
+      const homes = live.filter(e => s.files?.some(f => alive(f) && f.era === e.code)); if (homes.length && !homes.some(e => e.code === s.recEra)) s.recEra = homes[0].code; // the comp's own folder decides when a date disagrees
     }
     for (const s of all) {
       if (s.rec || s.files?.length) line.push(s);

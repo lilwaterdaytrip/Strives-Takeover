@@ -641,7 +641,7 @@ window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Lucid Dreams (v2).mp3|20170613|240|Dominic Miller & Nick Mira|84|Enviyon Entertainment|Romel Williams
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Luv 2.mp3|20180312|255|Mega Beats|140|NightBird|Patrik Ehrenbald-Plummer
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Me.mp3|20180106|224|Joey88|129|The Beat Asylum Home|Juice WRLD
-2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Meagan Good (v1).mp3||157|DJ Victoriouz & Mitch Mula|97|Private Stock|Mitch Mula
+2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Meagan Good (v1).mp3|20180201|157|DJ Victoriouz & Mitch Mula|97|Private Stock|Mitch Mula
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Melody (v1).mp3|20180304|185|Edsclusive|162|Blue Room West|Blake Harden
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Minus (v1).mp3|20180307|200|Charlie Handsome|70|The Palm Pad|Jamil Chammas
 2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/Misery Avenue (v1).mp3|20180202|241|DJ L Beats|143|Complex 2010|DJ L Beats;D Graf
@@ -1451,7 +1451,7 @@ window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924
 2. Unreleased Discography/10. Outsiders (Sessions)/Challenger.mp3|20190403|198|CHASETHEMONEY & DJ Victoriouz|140|Dream Midtown Hotel|Max Lord
 2. Unreleased Discography/10. Outsiders (Sessions)/Charcoal.mp3|20190811|229|Russell Chell & Take A Daytrip|152|Home studio, Encino Hills|Max Lord
 2. Unreleased Discography/10. Outsiders (Sessions)/Chase The Dragon.mp3|20190603|162|DY Krazy & Rex Kudo|170|The Westin Hotel|Max Lord
-2. Unreleased Discography/10. Outsiders (Sessions)/Cheat Code.mp3|20180917|162|Nick Mira & ShortBusMusic|130|Nexus Audio|Chris Paxton
+2. Unreleased Discography/10. Outsiders (Sessions)/Cheat Code.mp3|?20180917|162|Nick Mira & ShortBusMusic|130|Nexus Audio|Chris Paxton
 2. Unreleased Discography/10. Outsiders (Sessions)/Check.mp3|20190723|144|Oz On The Track|167|Home studio, Encino Hills|Max Lord
 2. Unreleased Discography/10. Outsiders (Sessions)/Choppa Sang (v1).mp3|20190531|182|Gezin & Larry Herb|150|Rented home, River North|Max Lord
 2. Unreleased Discography/10. Outsiders (Sessions)/Christian Mingle (with G Herbo).mp3|20191001|199|Donn Robb, Funktwons & Oz On The Track|136|Home studio, Encino Hills|Max Lord
@@ -1881,4 +1881,9 @@ window.FACTS = `1. Released Discography/1. JUICED UP THE EP/I SWEAR.mp3|20150924
 2. Unreleased Discography/11. Posthumous/You Wouldn't Understand (v8).mp3|20181109|170|Gezin, Max Lord, Nedo & Nils|159|Rented home, West Hollywood|Max Lord
 2. Unreleased Discography/11. Posthumous/You Wouldn't Understand (v9).mp3|20181109|170|Gezin, Max Lord, Nedo & Nils|159|Rented home, West Hollywood|Max Lord
 2. Unreleased Discography/11. Posthumous/Your Mom (v2).mp3|20190419|143|Styn|162|Rented Private Estate, Bermuda Dunes|Max Lord
-2. Unreleased Discography/11. Posthumous/whoa (mind in awe) [Remix] {with XXXTENTACION} (v2).mp3|20190319|192|John Cunningham|162|DoubleTree Hotel|John Cunningham;Max Lord`;
+2. Unreleased Discography/11. Posthumous/whoa (mind in awe) [Remix] {with XXXTENTACION} (v2).mp3|20190319|192|John Cunningham|162|DoubleTree Hotel|John Cunningham;Max Lord
+2. Unreleased Discography/7. Goodbye & Good Riddance (Sessions)/They Said I Changed.mp3|20180302||Murda Beatz|||
+2. Unreleased Discography/9. Death Race For Love (Sessions)/Servin' (v1).mp3|20190209|170|Dre Moon|164||
+2. Unreleased Discography/9. Death Race For Love (Sessions)/Whiplash.mp3|20190115||Hit-Boy|159|Blue Room West|Max Lord
+2. Unreleased Discography/9. Death Race For Love (Sessions)/Slide (Remix) [feat. Juice WRLD].mp3|20190120||DY Krazy & Riko Spazzin|152|Blue Room West|Max Lord
+2. Unreleased Discography/9. Death Race For Love (Sessions)/Forever (v1).mp3|20181108|210|JRHITMAKER & Nick Mira|146||`;
