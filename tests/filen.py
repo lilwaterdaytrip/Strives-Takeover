@@ -50,7 +50,7 @@ if __name__=='__main__':
   with sync_playwright() as p:
     br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
     for w,h in((1280,860),(390,844)):
-        cx=br.new_context(viewport={'width':w,'height':h});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page()
+        cx=br.new_context(viewport={'width':w,'height':h});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);cx.add_init_script("window.API??=''");pg=cx.new_page()
         pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e))
         pg.goto(U+'#connect');pg.fill('#c-link','https://x.com/a');pg.click('text=Connect >> nth=-1');pg.wait_for_timeout(100);print(pg.inner_text('#c-msg'))
         pg.screenshot(path=OUT+f'q-connect-{w}.png')

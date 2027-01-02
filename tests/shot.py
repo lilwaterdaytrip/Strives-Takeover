@@ -10,12 +10,12 @@ U=f'http://127.0.0.1:{srv.server_port}/'
 with sync_playwright() as p:
     b=p.chromium.launch(channel=CH)
     for w,h in((1280,860),(390,844)):
-        pg=b.new_page(viewport={'width':w,'height':h});pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:160]));pg.on('pageerror',lambda e:print('PE',e))
+        pg=b.new_page(viewport={'width':w,'height':h});pg.add_init_script("window.API??=''");pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:160]));pg.on('pageerror',lambda e:print('PE',e))
         for r in ('home','eras','era-goodbye','people','person-nick-mira','song-lucid-dreams'):
             pg.goto(U+'#'+r);pg.reload();pg.wait_for_timeout(500)
             o=pg.evaluate("[document.documentElement.scrollWidth-innerWidth,document.querySelectorAll('*').length]")
             print(w,r,o);pg.screenshot(path=OUT+f's-{r}-{w}.png')
-    pg=b.new_page(viewport={'width':1280,'height':860});pg.goto(U);pg.wait_for_timeout(400)
+    pg=b.new_page(viewport={'width':1280,'height':860});pg.add_init_script("window.API??=''");pg.goto(U);pg.wait_for_timeout(400)
     c=pg.context.new_cdp_session(pg);c.send('Emulation.setCPUThrottlingRate',{'rate':4})
     pg.evaluate("window.T=[];let l=performance.now();(function f(n){T.push(n-l);l=n;requestAnimationFrame(f)})(l);window.LT=[];new PerformanceObserver(x=>LT.push(...x.getEntries().map(e=>e.duration))).observe({entryTypes:['longtask']})")
     for r in('eras','people','era-posthumous','home'):

@@ -1,7 +1,7 @@
 import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from filen import *
 with sync_playwright() as p:
-    br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH);cx=br.new_context(viewport={'width':1280,'height':860});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page()
+    br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH);cx=br.new_context(viewport={'width':1280,'height':860});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);cx.add_init_script("window.API??=''");pg=cx.new_page()
     pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e))
     def step(n,fn):
         try:print(n,fn())

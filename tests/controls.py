@@ -4,7 +4,7 @@
 import re,sys,os,time,tempfile,pathlib;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 if sys.argv[1:] and set(sys.argv[1:])<={'stream','streamwav','covers','coversdisk','lengths'}:os.environ['WRLD_SMALL']='1' # these don't need a big comp
 from filen import *
-INIT='''{const A=window.Audio;window.Audio=function(){return window.au=new A()};
+INIT='''window.API??='';{const A=window.Audio;window.Audio=function(){return window.au=new A()};
 window.net={delay:0,fail:false,log:[]};const F=window.fetch;
 window.fetch=async(u,o)=>{if(!/egest/.test(u))return F(u,o);if(o?.headers?.Range)return F(u,o);net.log.push(String(u));if(net.delay)await new Promise(r=>setTimeout(r,net.delay*(1+(+String(u).split('/').pop()))));if(net.fail)throw TypeError('offline');return F(u,o)}}'''
 bad=0

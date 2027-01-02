@@ -42,15 +42,15 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, at 
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
 
 ## Accounts and live counts
-Built and tested on a computer, not yet running on Cloudflare. Until it is, the site hides all of it.
+Live at https://999-wrld.999wrld.workers.dev since January 1, 2027, on a Cloudflare account made only for this site. Every push to `wrld-draft` goes live by itself in about a minute.
 - `server/worker.js`: the server. One Cloudflare Worker with one Durable Object that holds accounts, hearts, listening time, play counts and live connections. It is separate from the owner's other apps on purpose: never connect it to them or change them
 - `live.js`: the browser side. No timers: listening is counted from the player's own events, and the server sends a number only when it changes. What can't be sent waits on the device
 - Sign in is a name and a 16-character code, with no email. Each device has its own key, up to ten. Keys, codes and network addresses are only stored hashed
 - A play counts after 30 seconds, or half of a song shorter than a minute. Songs and original files count. Extended files, sessions and instrumentals never do
 - Play counts can be faked by someone determined, since guests count too. One network can add at most 240 an hour
-- Tests: `tests/server.py` (the server), `tests/live.py` (two people in a browser). Both need Deno and use `tests/server.js` in place of Cloudflare
+- Tests: `tests/server.py` (the server), `tests/live.py` (two people in a browser). Both need Deno and use `tests/server.js` in place of Cloudflare. Every other test sets `window.API` to nothing, so tests never reach the real server
 
-To put it online (the owner does this, signed in to Cloudflare):
+How it was put online, in case it has to be done again:
 1. Workers & Pages, Create application, connect GitHub and pick this repo
 2. Name it `999-wrld`, the same as in `wrangler.jsonc`, and choose the branch `wrld-draft`. Leave the build command empty
 3. Save and Deploy. The address it gives ends in `.workers.dev`; the site works there right away

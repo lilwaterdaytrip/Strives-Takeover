@@ -1,8 +1,8 @@
 // Accounts, listening time, play counts and who is here right now. Everything talks to server/worker.js.
-// SERVER is its address, like 'https://999-wrld.your-name.workers.dev'. A site hosted on workers.dev finds its own.
+// SERVER is its address, used by a copy opened from a computer. A site hosted on workers.dev finds its own.
 // With no address, all of this is switched off.
 (() => {
-  const SERVER = '';
+  const SERVER = 'https://999-wrld.999wrld.workers.dev';
   const API = (window.API ?? (SERVER || (/\.workers\.dev$/.test(location.hostname) ? location.origin : ''))).replace(/\/$/, ''); if (!API) return;
   const {store, esc, time} = W, $$ = q => document.querySelectorAll(q), many = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
   let me = store.get('me', null); // {name, key} while signed in
