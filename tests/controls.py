@@ -55,7 +55,12 @@ def load(br):
     row(pg,L[0]);playing(pg);S=[x for x in dict.fromkeys(pg.evaluate('S')) if 'Load' in (x or '')];ok('loading percent',len(S)>=3,S);ok('percent clears','Load' not in pg.inner_text('.f-sub'))
     pg.evaluate('net.log=[]');pg.wait_for_timeout(300);ok('next not fetched before 5s',pg.evaluate('net.log.length')==0);to(pg,6);pg.wait_for_timeout(1900);n=pg.evaluate('net.log.length');ok('next fetched early',n==3,n)
     press(pg,'next');playing(pg);ok('early one used',now(pg)==L[1] and pg.evaluate('net.log.length')==n)
-    to(pg,6);pg.wait_for_timeout(1700);a=pg.evaluate('net.log.length');press(pg,'shuffle');pg.wait_for_timeout(1900);ok('turning on shuffle fetches the new next',pg.evaluate('net.log.length')>a);press(pg,'shuffle')
+    to(pg,6);pg.wait_for_timeout(1700);a=pg.evaluate('net.log.length');got=[]
+    for _ in range(6): # one of the few already loaded can come up, and that needs no fetch
+        press(pg,'shuffle');pg.wait_for_timeout(900);got.append(pg.evaluate('net.log.length')>a)
+        if got[-1]:break
+        press(pg,'shuffle');pg.wait_for_timeout(150)
+    ok('turning on shuffle fetches the new next',got[-1],got);press(pg,'shuffle')
     pg.evaluate('net.log=[];net.delay=150');press(pg,'next');[press(pg,'next') for _ in range(4)];w=now(pg);pg.wait_for_function("!au.paused&&au.currentTime>0&&!document.querySelector('.f-sub').textContent.includes('Load')");pg.wait_for_timeout(500);ok('fast skipping lands on the last one',now(pg)==w and not pg.evaluate('au.paused'),w)
     pg.fill('.f-q','sample song 66 v1');pg.wait_for_function("[...document.querySelectorAll('.f-row')].filter(r=>r.style.display!='none').every(r=>r.textContent.includes('66'))");L=pg.evaluate(ROWS) # none of these are downloaded yet
     pg.evaluate('net.fail=true;net.delay=0');row(pg,L[-1]);pg.wait_for_selector('.f-bad',timeout=9000);ok('failure message',True,pg.inner_text('.f-fail span'));pg.screenshot(path=OUT+'c-fail.png')
@@ -92,7 +97,7 @@ def pages(br):
         if not good:ok(f'song rows at {y}',False,q[:3])
     z=pg.evaluate('''()=>{const o=[...new Set(W.comp.files.filter(f=>f.kind==='song'&&!f.out).map(f=>f.era))].map(c=>W.eras.findIndex(e=>e.code===c)).sort((a,b)=>a-b).map(i=>W.eras[i].name);const h=[],sizes=[];let y=0;return {eras:o,files:W.comp.files.filter(f=>f.kind==='song'&&!f.out).length}}''');pg.evaluate('scrollTo(0,0)');heads=[];names={}
     for y in range(0,int(want*64)+900,900):
-        pg.evaluate('y=>scrollTo(0,y)',y);pg.wait_for_timeout(25);names.update(dict(pg.evaluate("[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,(d.querySelector('h2')?'#':'')+(d.querySelector('b')||d.querySelector('h2').firstChild).textContent.trim()])")))
+        pg.evaluate('y=>new Promise(d=>{scrollTo(0,y);requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(d,5)))})',y);names.update(dict(pg.evaluate("[...document.querySelectorAll('#s-list>div')].map(d=>[+d.style.transform.match(/[0-9]+/)[0]/64,(d.querySelector('h2')?'#':'')+(d.querySelector('b')||d.querySelector('h2').firstChild).textContent.trim()])")))
     flat=[names[i] for i in range(int(want))];groups=[]
     for t in flat:groups.append([t[1:]]) if t[0]=='#' else groups[-1].append(t)
     ok('every unreleased file is listed, by era, and nothing else',[g[0] for g in groups]==z['eras'] and sum(len(g)-1 for g in groups)==z['files'],[z['files'],[(g[0],len(g)-1) for g in groups]])
@@ -103,6 +108,7 @@ def pages(br):
         if k=='og':ok('original files have no cover',pg.evaluate("[...document.querySelectorAll('#s-list .sleeve')].every(e=>e.matches('.plain'))"));pg.screenshot(path=OUT+'l-og.png')
         if k=='released':ok('released list has only released files',pg.evaluate("W.comp.files.filter(f=>f.kind=='song'&&f.out).length")==int(pg.inner_text('#s-n').split()[0]) and 'Cigarettes' in t and not any('v2' in x for x in t),t[:5]);pg.screenshot(path=OUT+'l-rel.png')
         if k=='edit':ok('session edits have their own list','Only An Edit (Extended Outro)' in t and 'Floating [Extended]' in t,t[:5])
+    ok('a leak never gets the official cover, its released file does',pg.evaluate("W.comp.files.filter(f=>f.kind!='og'&&!f.out&&f.song).every(f=>!/data-apple/.test(W.sleeve(f.song,f)))&&W.comp.files.some(f=>f.out&&f.song&&/data-apple/.test(W.sleeve(f.song,f)))"))
     ok('an edit is never a song',pg.evaluate("W.all.every(s=>!/extended/i.test(s.title)&&s.files.some(f=>f.kind!='edit'))&&!W.all.some(s=>/Only An Edit/.test(s.title))&&W.all.find(s=>s.short=='Floating').files.some(f=>f.kind=='edit')&&W.all.every(s=>W.best(s)?.kind!='edit')"))
     pg.fill('#s-q','floating');ok('a search says which list has it','Unreleased has a match' in pg.inner_text('#s-n') or pg.locator('#s-list .row').count()>0,[pg.inner_text('#s-n'),pg.inner_text('#s-lists')]);pg.fill('#s-q','');pg.click('#s-lists [data-l=un]');pg.wait_for_timeout(80)
     pg.locator('#s-list .s-go').nth(2).click();pg.wait_for_timeout(700);ok('a row plays that file',now(pg)==pg.evaluate("document.querySelectorAll('#s-list .s-go')[2].closest('div').querySelector('b').textContent"),now(pg))
@@ -254,7 +260,7 @@ def news(br): # posts on home, the newer copy on GitHub, nothing in a post can r
 def feel(br): # every tap answers, pages move, hearts, swiping back, reduced motion
     pg=link(br);VT="document.documentElement.dataset.vt||''";ROWS_="(()=>{const l=document.querySelector('#s-list').getBoundingClientRect(),n=[...document.querySelectorAll('#s-list>div')].filter(d=>{const r=d.getBoundingClientRect();return r.bottom>120&&r.top<innerHeight}).length;return n})()"
     pg.evaluate("window.seen=[];new MutationObserver(l=>l.forEach(m=>m.attributeName&&seen.push(document.documentElement.dataset.vt||'-'))).observe(document.documentElement,{attributes:true,attributeFilter:['data-vt']});window.pings=0;window.flew=0;new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>{if(n.className==='ping')pings++;if(n.className==='fly')flew++}))).observe(document.body,{childList:true})")
-    for _ in range(10):pg.click('#theme',delay=0)
+    for _ in range(10):pg.click('#s-list .s-go >> nth=0',delay=0)
     pg.wait_for_timeout(700);ok('ten quick taps leave nothing behind',pg.locator('.ping,.fly').count()==0);pg.click('#s-play');pg.wait_for_timeout(120);ok('a button sends out a ring',pg.evaluate('pings')>0,pg.evaluate('pings'))
     pg.evaluate('scrollTo(0,6400)');pg.wait_for_timeout(200);Y=pg.evaluate("[420,484,356].find(y=>document.elementFromPoint(300,y).closest('.row'))");t=pg.evaluate("y=>document.elementFromPoint(300,y).closest('.row').hash",Y);pg.mouse.click(300,Y);pg.wait_for_function('h=>location.hash===h',arg=t);pg.wait_for_timeout(600);ok('a song page grows out of its row',pg.evaluate('seen')==['open','-'] and pg.evaluate('scrollY')==0,pg.evaluate('seen'))
     pg.evaluate("seen.length=0;window.rowsAt=null;addEventListener('settled',()=>queueMicrotask(()=>{rowsAt="+ROWS_+"}),{once:true});history.back()");pg.wait_for_timeout(600);ok('back folds it up, at the same place in the list',pg.evaluate('seen')==['back','-'] and abs(pg.evaluate('scrollY')-6400)<2,[pg.evaluate('seen'),pg.evaluate('scrollY')]);ok('and the rows are there from the first frame',pg.evaluate('rowsAt')>8,pg.evaluate('rowsAt'))
@@ -280,12 +286,11 @@ def feelspeed(br): # frames while pages move. Run alone
         c.send('Emulation.setCPUThrottlingRate',{'rate':rate})
         for name,js in(('open',"document.querySelector('#s-list .row').click()"),('back','history.back()'),('tab to eras',"document.querySelector('nav a[href=\"#eras\"]').click()"),('open a big era',"document.querySelector('.eras a:nth-child(7)').click()"),('back','history.back()'),('tab to songs',"document.querySelector('nav a[href=\"#songs\"]').click()")):
             q=pg.evaluate("js=>new Promise(d=>{const t0=performance.now(),T=[];let l=t0,first=0;addEventListener('settled',()=>{first=performance.now()-t0},{once:true});eval(js);requestAnimationFrame(function f(t){T.push(t-l);l=t;t-t0<750?requestAnimationFrame(f):d({newpage:Math.round(first),worst:Math.round(Math.max(...T)),over20:T.filter(x=>x>20).length,frames:T.length})})})",js);pg.wait_for_timeout(150);ok(f'{rate}x {name}',q['newpage']>0 and q['worst']<(60 if rate==1 else 400),q)
-def look(br): # the flag look: themes, home band, newest leaks, albums, saved songs
+def look(br): # the look: home band, newest leaks, albums, saved songs
     pg=link(br);go(pg,'home');ok('home opens on a random song',pg.inner_text('#t-kick').lower()=='random song' and pg.locator('#t-play').is_visible())
     a=pg.inner_text('#t-title');pg.click('#t-any');pg.wait_for_function("document.querySelector('.f-name')");pg.wait_for_function('!au.paused&&au.currentTime>0');ok('another one picks a new song and plays it',pg.inner_text('#t-title')!=a,[a,pg.inner_text('#t-title'),now(pg)])
     pg.click('#t-next');ok('moving along says which song it is',' of ' in pg.inner_text('#t-kick'),pg.inner_text('#t-kick'))
     q=pg.evaluate("[document.querySelectorAll('#fresh .row').length,new Set([...document.querySelectorAll('#fresh .row')].map(a=>a.hash)).size]");ok('newest leaks, one row per song',q[0]==q[1] and q[0]==(12 if os.environ.get('WRLD_FACTS') else q[0]) and q[0]>0,q)
-    BG="getComputedStyle(document.body).backgroundColor";d=pg.evaluate(BG);pg.click('#theme');l=pg.evaluate(BG);pg.reload();pg.wait_for_function('W.comp.connected');ok('light mode is remembered',d!=l and pg.evaluate(BG)==l,[d,l]);pg.click('#theme');ok('and back to dark',pg.evaluate(BG)==d)
     go(pg,'leaks');ds=pg.evaluate("[...document.querySelectorAll('#s-list .st')].map(e=>Date.parse(e.textContent))");ok('leaks are newest first',len(ds)>8 and ds[0] and (lambda d:d==sorted(d,reverse=True) and ds[:len(d)]==d)([x for x in ds if x]),ds[:2])
     if os.environ.get('WRLD_FACTS'):q=pg.evaluate("(()=>{const n=new Set(LEAKS.split('\\n').map(l=>W.norm(l.split('|')[0]))),l=W.comp.files.filter(f=>f.kind=='song'&&!f.out);return [l.filter(f=>n.has(W.norm(f.label))).length,l.length]})()");ok('most leaks have a date',q[0]>q[1]*.6,q)
     D="[...document.querySelectorAll('#s-list .row')].map(r=>r.querySelector('b').textContent+' = '+r.querySelector('.st').textContent)";got=[]

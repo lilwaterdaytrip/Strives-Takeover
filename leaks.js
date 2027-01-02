@@ -1,5 +1,5 @@
 // When each leak was added to the archive, from data/leaks.json of the 999 Log site. title|era number, 0 is before the first era|date
-// Servin', MoshPit and Night Shift were dated by the owner. An era of * means every version of that song.
+// Servin', MoshPit and Night Shift were dated by the owner, who also moved everything else from December 31, 2026 to January 1, 2027. An era of * means every version of that song.
 window.LEAKS = `Servin'|*|20270101
 Let's Go (with Gunbo & Mr. Goon)|0|20261213
 Only For You|0|20261213
@@ -837,7 +837,7 @@ Traveling The World|8|20260904
 Try Me (v1.1)|8|20260904
 Wake Up|8|20260904
 What Else? (v1.8)|8|20260904
-What You Wanna Do?|8|20261231
+What You Wanna Do?|8|20270101
 Whip|8|20260904
 Whistles|8|20260904
 Who Shot Cupid? (v1)|8|20260904
@@ -873,7 +873,7 @@ Astray (v1.1)|9|20260904
 Attachments (v1.1)|9|20260904
 Bandit (v1)|9|20260904
 Barbarian (v1.1)|9|20260904
-Beanie Sigel (v1.1)|9|20261231
+Beanie Sigel (v1.1)|9|20270101
 Believe|9|20261020
 Best Believe (v1.1)|9|20260904
 Better Off (v1.1)|9|20261213
@@ -954,7 +954,7 @@ His To Keep (v1.1)|9|20260904
 Hit 10 (with ILOVEMAKONNEN)|9|20260904
 Hold It Down|9|20260904
 Hope I Did It|9|20261022
-Hypno|9|20261231
+Hypno|9|20270101
 I Need It (v1.1)|9|20260904
 I Will Follow (with Young Thug) [v1.3]|9|20260904
 Invasion (v1)|9|20260904
@@ -1045,7 +1045,7 @@ Plain Jane (v1.4)|9|20260904
 Pop It (with G Herbo) [v1.1]|9|20260904
 Pop It|9|20261211
 Problem|9|20260904
-Proxy|9|20261231
+Proxy|9|20270101
 Pull Up In The Range|9|20260904
 Purple Moncler|9|20260904
 Racks On Racks (with Young Thug)|9|20260904
@@ -1177,7 +1177,7 @@ Betrayal (with ILOVEMAKONNEN) (v1.1)|10|20260904
 Betrayal (with ILOVEMAKONNEN) (v1.6)|10|20261020
 Big Fan|10|20260904
 Bigger (v1.5)|10|20260904
-Bike Life (v2)|10|20261231
+Bike Life (v2)|10|20270101
 Bity (with Trippie Redd) [v1.1]|10|20260904
 Black Out (with G Herbo) [v1.3]|10|20260904
 Blade (v1.2)|10|20260904
@@ -1268,14 +1268,14 @@ Hate The Other Side (with Polo G) [v1.1]|10|20260904
 Hater (feat. Juice WRLD) [v2]|10|20261017
 Heart Racing|10|20261017
 Heartbreak Kid (v1.1)|10|20260904
-Heated|10|20261231
+Heated|10|20270101
 Heist (v1.1)|10|20260904
 Hell (v1)|10|20260904
 Hell (v2)|10|20260904
 High Tide (v1.1)|10|20260904
 Higher (v1.2)|10|20260904
 Hit Licks|10|20260904
-Holes|10|20261231
+Holes|10|20270101
 Hourglass|10|20260904
 In My Head (v1.2)|10|20260904
 In The Woods|10|20260904
@@ -1352,7 +1352,7 @@ PTSD (feat. Juice WRLD)|10|20260904
 Rain Dance (v1)|10|20260904
 Range (with G Herbo)|10|20260904
 Ransom (Remix) [feat. Juice WRLD] {v1.2}|10|20260904
-Ready Or Not? (v1.3)|10|20261231
+Ready Or Not? (v1.3)|10|20270101
 Reason (v1.1)|10|20260904
 Record Straight|10|20260904
 Regardless (with G Herbo)|10|20260904

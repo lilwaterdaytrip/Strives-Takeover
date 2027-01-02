@@ -464,6 +464,7 @@
   function playing() {
     if (!bar) return;
     const on = loading ? wants : !audio.paused; if (bar.on !== on) { bar.on = on; bar.play.innerHTML = svg(on ? 'pause' : 'play'); bar.play.setAttribute('aria-label', on ? 'Pause' : 'Play'); }
+    W.spin(audio.paused ? '' : cur?.song?.id || '');
     if (ms) ms.playbackState = audio.paused ? 'paused' : 'playing';
   }
   function tick(force) {
@@ -496,7 +497,7 @@
 
   /* ---------- page ---------- */
   function render(root) {
-    root.innerHTML = `<div class="f-head"><h1>My files</h1>
+    root.innerHTML = `<div class="flag"><h1>My files</h1></div><div class="f-head">
       <div class="f-src" role="group" aria-label="Where the music comes from" hidden><button type="button" class="btn alt" data-src="comp">My comp</button><button type="button" class="btn alt" data-src="mine">This computer</button></div>
       <p class="f-about"></p>
       <a class="btn alt f-connect" href="#connect" hidden>Connect my comp</a>
