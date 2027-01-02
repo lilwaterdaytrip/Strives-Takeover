@@ -1,7 +1,8 @@
-# Player controls. Run every part, or name some: python tests/controls.py order seek load save local double pages games lengths covers speed
+# Player controls. Run every part, or name some: python tests/controls.py order seek load save local double pages games gamesphone lengths covers speed
 # and, with WRLD_FACTS=1 set: facts
 # Each part is independent, so they can run at the same time. Run speed alone or its numbers mean nothing.
 import sys,os,time,tempfile,pathlib;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+if sys.argv[1:] and set(sys.argv[1:])<={'stream','streamwav','covers','coversdisk','lengths'}:os.environ['WRLD_SMALL']='1' # these don't need a big comp
 from filen import *
 INIT='''{const A=window.Audio;window.Audio=function(){return window.au=new A()};
 window.net={delay:0,fail:false,log:[]};const F=window.fetch;
@@ -10,9 +11,11 @@ bad=0
 def ok(name,good,info=''):
     global bad
     bad+=not good;print('ok  ' if good else 'FAIL',name,info if info!='' else '',flush=True)
-def page(br,w=1280,h=860,url=None,**k):
+def page(br,w=1280,h=860,url=None,art=False,**k): # art: let the one-time fetch of every cover run; other tests skip it to stay quick
     cx=br.new_context(viewport={'width':w,'height':h},**k);cx.add_init_script(INIT);cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page();pg.set_default_timeout(10000)
-    pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e));pg.goto((url or U)+'#connect');return pg
+    pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e));pg.goto((url or U)+'#connect')
+    if not art:pg.evaluate('W.comp.allCovers=null')
+    return pg
 def connect(pg,find=''):
     pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected');pg.wait_for_timeout(300)
     pg.evaluate("location.hash='files'");pg.wait_for_selector('.f-row .f-hit',timeout=15000)
@@ -104,8 +107,9 @@ def pages(br):
     go(pg,'people');ok('people',bool(pg.inner_text('h1')),pg.inner_text('.top'))
     go(pg,'connect');ok('missing official songs are listed','not found in your comp' in pg.inner_text('#page'));x=pg.evaluate("W.known.find(s=>!s.files.length).id");go(pg,'song-'+x);ok('their links still open',pg.locator('#play').is_hidden() and len(pg.inner_text('h1'))>0)
     for r in('home','songs','eras','era-posthumous','people','song-floating','games'):go(pg,r);n=pg.evaluate("document.documentElement.scrollWidth-innerWidth");n>0 and ok('overflow '+r,False,n)
-def games(br):
-    for w,h in((1280,860),(390,844)):
+def gamesphone(br):games(br,((390,844),))
+def games(br,sizes=((1280,860),)):
+    for w,h in sizes:
         pg=link(br,w,h);go(pg,'games');pg.screenshot(path=OUT+f'g-hub-{w}.png');go(pg,'play-daily');T=pg.evaluate("W.all.slice(3,6).map(s=>s.short)")
         for t in T[:2]:pg.fill('#g-q',t);pg.wait_for_selector('.g-opt');pg.keyboard.press('Enter');pg.wait_for_timeout(200)
         n=pg.locator('.g-guess').count();ok(f'{w} daily takes guesses',n==2);c=pg.evaluate("[...document.querySelectorAll('.g-guess:first-child .g-clue')].map(e=>e.innerText.replace(/\\n/g,' '))");ok('clues are all known',len(c)==5 and not any('undefined' in x or 'NaN' in x for x in c),c);pg.screenshot(path=OUT+f'g-daily-{w}.png')
@@ -191,7 +195,8 @@ def covers(br,url=None): # pictures inside mp3s: each tag version, big ones acro
         i=int(u[-1]);iv=b'012345678901';e=iv+AESGCM(FK.encode()).encrypt(iv,b[i<<20:(i+1)<<20],None);g=r.request.headers.get('range')
         if g:x,y=map(int,g[6:].split('-'));e=e[x:y+1]
         got[0]+=len(e) if len(e)>5000 else 0;r.fulfill(status=206 if g else 200,body=e,headers=H)
-    pg=page(br,url=url);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected')
+    pg=page(br,url=url,art=True);pg.context.unroute('https://egest.filen.*/**');pg.context.route('https://egest.filen.*/**',serve);pg.fill('#c-link',LINK);pg.click('#c-form button');pg.wait_for_function('W.comp.connected')
+    go(pg,'people');t0=time.time();pg.wait_for_function("W.comp.connected&&!W.comp.msg&&W.all.filter(s=>s.title.startsWith('Art ')).every(s=>W.cover(s)||/None|Broken/.test(s.title))",timeout=60000);ok('every cover is fetched without scrolling to it',True,f'{time.time()-t0:.0f} s')
     go(pg,'songs');pg.fill('#s-q','art ');pg.wait_for_timeout(200);pg.wait_for_function("document.querySelectorAll('#s-list img.sleeve').length>=8",timeout=15000);pg.wait_for_timeout(500)
     PX="async n=>{const a=[...document.querySelectorAll('#s-list .row')].find(r=>r.querySelector('b').textContent===n),i=a.querySelector('.sleeve');if(i.tagName!=='IMG')return null;await i.decode();const c=new OffscreenCanvas(9,9).getContext('2d');c.drawImage(i,0,0,9,9);return [...c.getImageData(4,4,1,1).data].slice(0,3)}"
     def check(tag):
@@ -206,6 +211,14 @@ def artspeed(br): # every song has a cover, 200 different ones; run alone, with 
       W.all.forEach((s,i)=>{const f=W.comp.lenFile(s);if(f)of[f.id]='k'+i%200});await W.comp.idb('readwrite',t=>{for(const [k,b] of put)t.put(b,k);return t.put(of,'covers')});return Object.keys(of).length}'''))
     pg.reload();pg.wait_for_function('W.comp.connected');c=pg.context.new_cdp_session(pg)
     JS='''px=>new Promise(d=>{const T=[],LT=[];const o=new PerformanceObserver(x=>LT.push(1));o.observe({entryTypes:['longtask']});let l=performance.now(),n=0;requestAnimationFrame(function f(t){T.push(t-l);l=t;scrollBy(0,px);++n<250?requestAnimationFrame(f):(o.disconnect(),T.shift(),T.sort((a,b)=>a-b),d({median:+T[T.length>>1].toFixed(1),p95:+T[T.length*.95|0].toFixed(1),max:+T.at(-1).toFixed(1),long:LT.length}))})})'''
+    BARE='''([px,box])=>new Promise(d=>{let n=0,bad=0,seen=0;scrollTo(0,0);requestAnimationFrame(function f(){scrollBy(0,px);requestAnimationFrame(()=>setTimeout(()=>{ // right after the frame is drawn
+        for(const e of document.querySelectorAll(box+' .sleeve')){const r=e.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>innerHeight)continue;seen++;if(e.tagName!=='IMG'||!e.complete||!e.naturalWidth)bad++}
+        ++n<120?requestAnimationFrame(f):d({seen,bad})}))})})'''
+    for r,box in(('songs','#s-list'),('files','.f-list'),('era-goodbye','.cols')):
+        go(pg,r)
+        if r=='files':pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
+        for px in(200,1500):q=pg.evaluate(BARE,[px,box]);ok(f'{r}: every row has its cover at once, {px} px a frame',q['bad']==0 and q['seen']>200,q)
+    pg.evaluate("location.hash='songs'");pg.add_init_script("window.firstArt=null;new MutationObserver(()=>{const e=document.querySelector('#s-list .sleeve');if(e&&!firstArt)firstArt=[e.tagName,Math.round(performance.now())]}).observe(document,{subtree:true,childList:true})");pg.reload();pg.wait_for_function('window.firstArt');ok('opening the site draws covers first, not placeholder art',pg.evaluate('firstArt[0]')=='IMG',pg.evaluate('firstArt'))
     for r in('files','songs'):
         go(pg,r)
         if r=='files':pg.wait_for_selector('.f-row .f-hit');pg.fill('.f-q','compilation');pg.wait_for_timeout(300)
@@ -248,7 +261,7 @@ def speed(br):
 if __name__=='__main__':
     with sync_playwright() as p:
         br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH)
-        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','games','lengths','covers','stream','streamwav','speed']:
+        for n in sys.argv[1:] or ['order','seek','load','save','local','double','pages','games','gamesphone','lengths','covers','stream','streamwav','speed']:
             t=time.time()
             try:globals()[n](br)
             except Exception as e:ok(n+' stopped early',False,str(e)[:300])

@@ -38,6 +38,8 @@
 <script src="pages.js"></script>
 <script src="games.js"></script>
 <script src="files.js"></script>
-<script>document.querySelectorAll('nav a').forEach(a => a.hidden = !W.pages[a.hash.slice(1)]); addEventListener('hashchange', W.route); W.route(); W.comp.start();</script>
+<script>document.querySelectorAll('nav a').forEach(a => a.hidden = !W.pages[a.hash.slice(1)]); addEventListener('hashchange', W.route); W.comp.start();
+// with a saved comp, wait the moment it takes to open so the first thing drawn is his songs and covers
+W.store.get('has-comp', false) ? Promise.race([W.comp.ready, new Promise(r => setTimeout(r, 2500))]).then(() => { if (!W.now) W.route(); }) : W.route();</script>
 </body>
 </html>

@@ -636,6 +636,7 @@
     playSong(song) { const a = mine.get(song.id); if (!a) return false; playFrom(M, a.reduce((x, y) => y.rank < x.rank ? y : x)); return true; },
     onchange,
   };
+  W.songLoading = () => loads.size > 0;
   W.player = {
     play(tracks, index = 0) { const t = tracks[index]; if (!t) return; queue = tracks; queueOf = null; bag = null; if (same(t, cur) && url) { cur = t; paintBar(); if (audio.paused) start(); } else play(t); },
     current: () => cur, onchange:heard,

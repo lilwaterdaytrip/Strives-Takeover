@@ -91,7 +91,7 @@
   const setLen = (s, n) => { if (n) { s.len = Math.floor(n); s.est = false; } };
   async function measureFile(f) { lens[f.id] ??= await seconds(f); setLen(f, lens[f.id]); if (f.song?.est && lenFile(f.song) === f) setLen(f.song, lens[f.id]); }
   async function measure(s) { const f = s.est && lenFile(s); if (!f) return false; await measureFile(f); return !s.est; }
-  Object.assign(C, {peek, lenFile, idb});
+  Object.assign(C, {peek, lenFile, idb, say});
   C.measure = s => measure(s).catch(() => false);
   async function measureAll() { // songs already read come from the saved list; the rest are read quietly, a few at a time
     const run = ++lensRun, todo = C.files.filter(f => f.est && lens[f.id] === undefined), total = todo.length; if (!total) return;
@@ -162,8 +162,8 @@
     C.files = files; return all;
   }
 
-  let src = [];
-  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; C.state = 'ready'; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (W.now !== 'connect' && scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); measureAll(); }
+  let src = [], opened; C.ready = new Promise(r => { opened = r; }); // settles once the saved comp is in
+  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; C.state = 'ready'; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (W.now !== 'connect' && scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); opened(); W.store.set('has-comp', true); measureAll().catch(() => {}).then(() => C.allCovers?.()); }
   async function connect(link) {
     const l = parse(link); if (!l) throw Error('That isn’t a Filen folder link. It should look like app.filen.io/#/f/ followed by a long code.');
     C.state = 'loading'; try { const raw = await pull(l); await use(raw); try { await idb('readwrite', s => { s.put(raw,'list'); return s.put({link:l, at:Date.now()},'link'); }); } catch {} } catch (e) { C.state = 'idle'; say(''); throw e; }
@@ -171,7 +171,7 @@
   async function forget() { try { await idb('readwrite', s => s.clear()); } catch {} location.reload(); }
   async function start() {
     let raw, l; try { await C.covers?.().catch(() => {}); lens = await idb('readonly', s => s.get('lens')) || {}; l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
-    if (!l) return; if (raw) await use(raw);
+    if (!l) { W.store.set('has-comp', false); return opened(); } if (raw) await use(raw);
     if (Date.now() - l.at > 216e5 || !raw) try { const now = await pull(l.link); if (!raw || now.length !== raw.length || now.some((r,i) => r[0] !== raw[i][0])) await use(now); else say(''); await idb('readwrite', s => { s.put(now,'list'); return s.put({link:l.link, at:Date.now()},'link'); }); } catch { say(''); } // keep the saved list when offline
   }
 })();

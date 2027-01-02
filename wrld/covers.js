@@ -1,9 +1,12 @@
-// Real covers, read out of the mp3s in the owner's comp. Only songs on screen are looked up, and only once: small copies are kept on the device.
+// Real covers, read out of the mp3s in the owner's comp. Every cover is fetched once, songs on screen first, and small copies are kept on the device and in memory,
+// so a row is drawn with its cover from the first frame.
 // Songs that share a cover share one download. Shrinking happens in a worker, so it never holds up a frame.
 (() => {
   const C = W.comp, td = new TextDecoder('latin1');
   let of = {}; // file id -> cover key, or 0 when that file has none
   const small = new Map(), big = new Map(), jobs = new Map(), tries = new Map(); // key -> object URL, key -> object URL, key -> download under way
+  const ready = []; // holding on to each small picture keeps it loaded, so a new row never waits for it
+  const addSmall = (key, blob) => { const u = URL.createObjectURL(blob), i = new Image(); i.src = u; ready.push(i); small.set(key, u); return i; };
   let images = null, imagesFor = null, dirty = false;
 
   const int = (b, i) => (b[i]<<24 | b[i+1]<<16 | b[i+2]<<8 | b[i+3]) >>> 0, safe = (b, i) => b[i]<<21 | b[i+1]<<14 | b[i+2]<<7 | b[i+3];
@@ -48,7 +51,7 @@
 
   const mp3 = s => s.files?.length ? C.lenFile(s) || null : null;
   const keyOf = s => { const f = mp3(s); return f ? of[f.id] : 0; };
-  const img = (s, url) => `<img class="sleeve" src="${url}" alt="" decoding="async" draggable="false" data-c="${s.id}">`;
+  const img = (s, url) => `<img class="sleeve" src="${url}" alt="" decoding="sync" draggable="false" data-c="${s.id}">`;
   W.cover = s => { ask(); const k = C.connected && keyOf(s); return k && small.has(k) ? img(s, small.get(k)) : ''; };
 
   async function find(s) { // -> cover key or 0
@@ -59,7 +62,7 @@
     if (!small.has(key)) {
       if (!jobs.has(key)) jobs.set(key, (async () => { try {
         const raw = pal ? await C.load(pal) : await read(f, pic.at, pic.n).then(b => new Blob([pic.un ? unsync(b) : b])), [a, b] = await shrink(raw);
-        await C.idb('readwrite', t => { t.put(b, 'cb:'+key); return t.put(a, 'cs:'+key); }).catch(() => {}); small.set(key, URL.createObjectURL(a)); keepBig(key, b);
+        await C.idb('readwrite', t => { t.put(b, 'cb:'+key); return t.put(a, 'cs:'+key); }).catch(() => {}); await addSmall(key, a).decode().catch(() => {}); keepBig(key, b);
       } finally { jobs.delete(key); } })());
       try { await jobs.get(key); } catch (e) { if (e.message !== 'picture') throw e; key = 0; } // a broken picture counts as none
     }
@@ -86,13 +89,24 @@
       }
     }
   }
-  const keep = () => { if (dirty && !running) { dirty = false; C.idb('readwrite', t => t.put(of, 'covers')).catch(() => {}); } };
+  const store = () => { if (dirty) { dirty = false; C.idb('readwrite', t => t.put(of, 'covers')).catch(() => {}); } }, keep = () => { if (!running) store(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ask(); });
 
   C.covers = async () => { // what was saved before, ready before the first page is drawn
     const range = IDBKeyRange.bound('cs:', 'cs;'); of = await C.idb('readonly', t => t.get('covers')) || {};
-    const keys = await C.idb('readonly', t => t.getAllKeys(range)), blobs = await C.idb('readonly', t => t.getAll(range)); keys.forEach((k, i) => small.set(k.slice(3), URL.createObjectURL(blobs[i])));
+    const keys = await C.idb('readonly', t => t.getAllKeys(range)), blobs = await C.idb('readonly', t => t.getAll(range)); const first = keys.map((k, i) => new Promise(r => { const p = addSmall(k.slice(3), blobs[i]); p.onload = p.onerror = r; }));
+    await Promise.race([Promise.all(first), new Promise(r => setTimeout(r, 600))]);
     for (const f in of) if (of[f] && !small.has(of[f])) delete of[f];
+  };
+  let pass = 0;
+  C.allCovers = async () => { // the one-time fetch of every cover. Stops for a song that is loading, and picks up where it left off next visit
+    const run = ++pass, todo = W.all.filter(s => keyOf(s) === undefined), total = todo.length; if (!total) return; navigator.storage?.persist?.().catch(() => {});
+    let n = 0, bad = 0, pct = -1;
+    await Promise.all(Array.from({length:4}, async () => { while (n < total && run === pass && bad < 12) {
+      while (W.songLoading?.() && run === pass) await new Promise(r => setTimeout(r, 400));
+      const s = todo[n++]; if (!s) break; try { await find(s); bad = 0; } catch { bad++; }
+      const p = Math.floor(n/total*100); if (p !== pct && run === pass) { pct = p; C.say(`Saving covers, ${p}%. This only happens once.`); ask(); } if (n % 25 === 0) store(); } }));
+    if (run === pass) { C.say(''); store(); ask(); }
   };
   W.coverArt = async s => { const k = keyOf(s) ?? await find(s).catch(() => 0); return k ? await large(k) : ''; }; // for the system's media controls
 })();
