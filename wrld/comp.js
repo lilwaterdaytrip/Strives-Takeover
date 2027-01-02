@@ -1,7 +1,7 @@
 // The song list and the audio come from the owner's own Filen folder.
 // His link is typed in once and kept on his device only. It must never be written into this code.
 (() => {
-  W.onfull ??= new Set(); W.full = {note:() => C.state === 'loading' ? C.msg : ''};
+  W.onfull ??= new Set(); W.full = {note:() => C.msg}; W.onlens = new Set();
   const GATE = 'https://gateway.filen.io', EGEST = ['https://egest.filen.io','https://egest.filen.net'], te = new TextEncoder, td = new TextDecoder;
   const C = W.comp = {files:[], connected:false, state:'idle', msg:'', load, connect, forget, start};
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
@@ -42,8 +42,58 @@
     const [id,,,, chunks, region, bucket, key, ver] = file.raw, parts = Array(chunks); let next = 0, done = 0;
     const k = await crypto.subtle.importKey('raw', ver === 3 ? unhex(key) : te.encode(key), 'AES-GCM', false, ['decrypt']);
     const one = async i => { for (let t = 0;; t++) { try { const r = await fetch(`${EGEST[t%2]}/${region}/${bucket}/${id}/${i}`); if (!r.ok) throw Error(r.status); const b = new Uint8Array(await r.arrayBuffer()); return await crypto.subtle.decrypt({name:'AES-GCM', iv:b.subarray(0,12)}, k, b.subarray(12)); } catch (e) { if (t >= 2) throw Error('Couldn’t get that file from Filen.'); await new Promise(r => setTimeout(r, 600*(t+1))); } } };
-    await Promise.all(Array.from({length:Math.min(6,chunks)}, async () => { while (next < chunks) { const i = next++; parts[i] = await one(i); onProgress?.(++done/chunks); } }));
+    await Promise.all(Array.from({length:Math.min(6,chunks)}, async () => { while (next < chunks) { const i = next++; parts[i] = new Blob([await one(i)]); onProgress?.(++done/chunks); } }));
     return new Blob(parts, {type:MIME[file.name.split('.').pop().toLowerCase()] || ''});
+  }
+
+  // ---- Real song lengths ----
+  // An mp3 says how long it is in its first frame, after any cover art. Reading just those bytes takes two tiny requests a song, once.
+  const MB = 1048576, ivs = new Map(); let lens = {}, lensRun = 0;
+  async function bytes(file, chunk, a, b) { // part of one stored piece, still encrypted
+    const [id,,,,, region, bucket] = file.raw;
+    for (let t = 0;; t++) try {
+      const r = await fetch(`${EGEST[t%2]}/${region}/${bucket}/${id}/${chunk}`, {headers:{Range:`bytes=${a}-${b}`}, priority:'low'}); if (!r.ok) throw Error(r.status);
+      if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
+      const rd = r.body.getReader(), out = new Uint8Array(b+1); let n = 0; // the range was ignored, so stop the download once we have enough
+      while (n <= b) { const {done, value} = await rd.read(); if (done) break; out.set(value.subarray(0, b+1-n), n); n += value.length; }
+      rd.cancel().catch(() => {}); return out.slice(a, Math.min(n, b+1));
+    } catch (e) { if (t) throw e; }
+  }
+  async function peek(file, at, n) { // GCM is counter mode underneath, so any stretch can be opened without the rest
+    const key = file.raw[7], ver = file.raw[8], c = Math.floor(at/MB), off = at % MB, from = off - off%16, to = Math.min(off+n, MB), first = !from;
+    const b = await bytes(file, c, first ? 0 : 12+from, 11+to), iv = first ? b.slice(0,12) : ivs.get(file.id+c) || (await bytes(file, c, 0, 11)); if (first) ivs.set(file.id+c, iv);
+    const ctr = new Uint8Array(16); ctr.set(iv); new DataView(ctr.buffer).setUint32(12, 2 + from/16);
+    const k = await crypto.subtle.importKey('raw', ver === 3 ? unhex(key) : te.encode(key), 'AES-CTR', false, ['decrypt']);
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CTR', counter:ctr, length:32}, k, first ? b.subarray(12) : b)).subarray(off-from);
+  }
+  const KBPS = [[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]], HZ = {3:[44100,48000,32000],2:[22050,24000,16000],0:[11025,12000,8000]};
+  function frame(b, i) { // the mp3 frame header at i, if there is one
+    if (b[i] !== 255 || (b[i+1] & 0xE6) !== 0xE2) return null; const v = b[i+1]>>3 & 3, kbps = KBPS[v === 3 ? 0 : 1][b[i+2]>>4], hz = HZ[v]?.[b[i+2]>>2 & 3]; if (!kbps || !hz) return null;
+    const per = v === 3 ? 1152 : 576, mono = b[i+3]>>6 === 3; return {kbps, hz, per, side:v === 3 ? (mono ? 17 : 32) : mono ? 9 : 17, size:Math.floor(per/8*kbps*1000/hz) + (b[i+2]>>1 & 1)};
+  }
+  async function seconds(file) { // 0 when the file doesn't say
+    let b = await peek(file, 0, 4096), tag = 0;
+    if (b[0] === 73 && b[1] === 68 && b[2] === 51) tag = (b[6]<<21 | b[7]<<14 | b[8]<<7 | b[9]) + (b[5] & 16 ? 20 : 10);
+    if (tag >= file.size) return 0;
+    b = tag < 2500 ? b.subarray(tag) : await peek(file, tag, 3000); ivs.delete(file.id+0); ivs.delete(file.id+Math.floor(tag/MB));
+    for (let i = 0; i+4 < b.length; i++) { const f = frame(b, i); if (!f || (i+f.size+4 < b.length && !frame(b, i+f.size))) continue;
+      const d = new DataView(b.buffer, b.byteOffset, b.length), at = i+4+f.side, name = at+12 <= b.length ? td.decode(b.subarray(at, at+4)) : '';
+      if ((name === 'Xing' || name === 'Info') && d.getUint32(at+4) & 1) return d.getUint32(at+8)*f.per/f.hz;
+      if (i+54 <= b.length && td.decode(b.subarray(i+36, i+40)) === 'VBRI') return d.getUint32(i+50)*f.per/f.hz;
+      return (file.size-tag-i)/(f.kbps*125);
+    }
+    return 0;
+  }
+  const lenFile = s => { const ok = f => f?.kind === 'song' && /\.mp3$/i.test(f.name), b = W.best?.(s); return ok(b) ? b : (s.files||[]).find(ok); }; // the version Play uses
+  const setLen = (s, n) => { if (n) { s.len = Math.floor(n); s.est = false; } };
+  async function measure(s) { const f = s.est && lenFile(s); if (!f) return false; lens[f.id] ??= await seconds(f); setLen(s, lens[f.id]); return !s.est; }
+  C.measure = s => measure(s).catch(() => false);
+  async function measureAll() { // songs already read come from the saved list; the rest are read quietly, a few at a time
+    const run = ++lensRun, todo = W.all.filter(s => s.est && lens[lenFile(s)?.id] === undefined), total = todo.length; if (!total) return;
+    let n = 0, bad = 0, pct = -1; const keep = () => idb('readwrite', s => s.put(lens,'lens')).catch(() => {}), tell = () => W.onlens.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+    await Promise.all(Array.from({length:6}, async () => { while (n < total && run === lensRun && bad < 12) { const s = todo[n++]; try { await measure(s); bad = 0; } catch { bad++; }
+      const p = Math.floor(n/total*100); if (p !== pct) { pct = p; say(`Reading song lengths, ${p}%`); } if (n % 150 === 0) { keep(); tell(); } } }));
+    if (run !== lensRun) return; say(''); await keep(); tell();
   }
 
   // ---- Turning folders and file names into songs ----
@@ -56,7 +106,23 @@
   const key = t => W.norm(W.short(t.replace(VER,'').replace(/\bPt\.(?=\d)/gi,'Pt. ')).replace(/[.'’]/g,''));
   const split = t => ({title:t, clean:t.replace(VER,'').trim(), ver:(t.match(VER)||[]).map(x => x.trim().replace(/^[\(\[{]|[\)\]}]$/g,'')).join(', ')});
 
+  // facts.js knows most comp files by name: when, where and with whom each was recorded. The same title can sit in two eras.
+  let facts; const plainName = n => n.replace(/\.[a-z0-9]{2,6}$/i,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'');
+  function loadFacts() {
+    facts = new Map(); const list = t => t ? t.split(';') : [], put = (k, f) => facts.set(k, facts.has(k) && facts.get(k) !== f ? null : f); // null: two files share it, so it says nothing
+    for (const l of (window.FACTS||'').split('\n')) { const [path, rec, len, prod, bpm, studio, eng] = l.split('|'); if (!eng && eng !== '') continue; const at = path.lastIndexOf('/'), k = plainName(path.slice(at+1)), f = {rec:rec > '20191208' ? '' : rec, len:+len||0, prod:W.prods(prod), bpm:+bpm||0, studios:list(studio), eng:list(eng)}; put(k+'|'+eraOf(path.slice(0,at)), f); put(k, f); }
+  }
+  const factOf = f => { const k = plainName(f.name), cut = plainName(f.name.replace(/^\d{2} (?=\S)/,'')), e = '|'+eraOf(f.dir); return facts.get(k+e) || facts.get(cut+e) || facts.get(k) || facts.get(cut); };
+  function applyFacts(s) {
+    const mp3 = lenFile(s), main = mp3 && factOf(mp3), all = [main, ...(s.files||[]).filter(f => f.kind === 'song' && f !== mp3).map(factOf)].filter(Boolean);
+    const first = k => all.find(f => f[k]?.length || f[k] > 0)?.[k]; // the version that plays speaks first, the others fill gaps
+    if (!s.rec) s.rec = all.map(f => f.rec).filter(r => r.length === 8).sort()[0] || first('rec') || '';
+    if (!s.prod.length) s.prod = first('prod') || []; if (!s.bpm) s.bpm = first('bpm') || 0; s.studios = first('studios') || []; s.eng = first('eng') || [];
+    if (main?.len && (!s.len || s.est)) { s.len = main.len; s.est = false; }
+  }
+
   async function build(raw) {
+    if (!facts) loadFacts();
     const files = raw.map(r => ({id:r[0], name:r[1], dir:r[2], size:r[3], raw:r, song:null, kind:(KIND.find(([x]) => x.test(r[2]))||[,'extra'])[1]}));
     const byKey = new Map(), all = [...W.songs], ids = new Set(W.songs.map(s => s.id));
     W.songs.forEach(s => { s.files = []; const k = key(s.title); byKey.has(k) ? byKey.get(k).push(s) : byKey.set(k,[s]); });
@@ -84,19 +150,20 @@
       ws.forEach((w,i) => { for (const k of first.get(w)||[]) { const at = i === 0; if (k.length + (at?4:0) <= bl) break; if (!at && k.indexOf(' ') < 0 && k.length < 6) continue; if ((' '+ws.slice(i).join(' ')+' ').startsWith(' '+k+' ')) { const h = byKey.get(k), s = h.find(q => q.era === e) || h[0]; const sc = k.length + (at?4:0) + (s.era === e ? 3 : 0); if (sc > bl) { bl = sc; best = s; } } } });
       if (!best) { const c = loose(f.name.replace(/\.[a-z0-9]{2,6}$/i,'').replace(/^.*?\b(?:wrld|juice)\s*-\s*/i,'').replace(/\s*(?:\(|v ?\d).*$/i,'')).replace(/ /g,''), h = byKey.get(tight.get(c)); if (h) best = h.find(q => q.era === e) || h[0]; }
       if (best) { best.files.push(f); f.song = best; } }
-    for (const s of all) if (!s.len || s.est) { const f = (s.files||[]).find(f => f.kind === 'song' && /\.mp3$/i.test(f.name)); if (f) { s.len = Math.round(f.size/40000); s.est = true; } } // 320 kbps, so size gives the length
+    n = 0; for (const s of all) { if (++n % 300 === 0) await rest(); if (s.files?.length) applyFacts(s); }
+    for (const s of all) if (!s.len || s.est) { const f = lenFile(s); if (f) { s.len = Math.round(f.size/40000); s.est = true; setLen(s, lens[f.id]); } } // a guess from the size until the file itself is read
     C.files = files; return all;
   }
 
   let src = [];
-  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; C.state = 'ready'; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (W.now !== 'connect' && scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); }
+  async function use(raw) { src = raw; const all = await build(raw); W.index(all); C.connected = true; C.state = 'ready'; say(''); W.onfull.forEach(f => { try { f(); } catch (e) { console.error(e); } }); if (W.now !== 'connect' && scrollY < 40 && !document.querySelector('dialog[open]') && W.pages[W.now]?.grows) W.route(); measureAll(); }
   async function connect(link) {
     const l = parse(link); if (!l) throw Error('That isn’t a Filen folder link. It should look like app.filen.io/#/f/ followed by a long code.');
     C.state = 'loading'; try { const raw = await pull(l); await use(raw); try { await idb('readwrite', s => { s.put(raw,'list'); return s.put({link:l, at:Date.now()},'link'); }); } catch {} } catch (e) { C.state = 'idle'; say(''); throw e; }
   }
   async function forget() { try { await idb('readwrite', s => s.clear()); } catch {} location.reload(); }
   async function start() {
-    let raw, l; try { l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
+    let raw, l; try { lens = await idb('readonly', s => s.get('lens')) || {}; l = await idb('readonly', s => s.get('link')); raw = l && await idb('readonly', s => s.get('list')); } catch {}
     if (!l) return; if (raw) await use(raw);
     if (Date.now() - l.at > 216e5 || !raw) try { const now = await pull(l.link); if (!raw || now.length !== raw.length || now.some((r,i) => r[0] !== raw[i][0])) await use(now); else say(''); await idb('readwrite', s => { s.put(now,'list'); return s.put({link:l.link, at:Date.now()},'link'); }); } catch { say(''); } // keep the saved list when offline
   }

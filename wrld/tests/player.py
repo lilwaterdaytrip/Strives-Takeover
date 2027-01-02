@@ -1,7 +1,7 @@
 import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from filen import *
 with sync_playwright() as p:
-    br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']);cx=br.new_context(viewport={'width':1280,'height':860});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page()
+    br=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'],channel=CH);cx=br.new_context(viewport={'width':1280,'height':860});cx.route('https://gateway.filen.io/**',gate);cx.route('https://egest.filen.*/**',egest);pg=cx.new_page()
     pg.on('console',lambda m:m.type=='error' and print('ERR',m.text[:200]));pg.on('pageerror',lambda e:print('PE',e))
     def step(n,fn):
         try:print(n,fn())
@@ -13,4 +13,4 @@ with sync_playwright() as p:
     step('og wav',lambda:(pg.click('.vers li:has-text("chalice") button',timeout=3000),pg.wait_for_timeout(2000),pg.evaluate(st))[2])
     step('nav keeps playing',lambda:(pg.evaluate("location.hash='eras'"),pg.wait_for_timeout(800),pg.evaluate(st))[2])
     step('files page',lambda:(pg.evaluate("location.hash='files'"),pg.wait_for_timeout(800),pg.inner_text('#page')[:500].replace('\n',' | '),pg.evaluate("document.documentElement.scrollWidth-innerWidth"))[2:])
-    pg.screenshot(path='/tmp/pl.png');br.close()
+    pg.screenshot(path=OUT+'pl.png');br.close()

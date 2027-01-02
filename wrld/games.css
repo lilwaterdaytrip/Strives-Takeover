@@ -89,3 +89,6 @@ button.g-slot{cursor:pointer;touch-action:manipulation;color:var(--ink)}
 .g-side{padding:10px;gap:10px}.g-side h3{font-size:16px}
 .g-item{grid-template-columns:44px minmax(0,1fr) auto;gap:4px;padding-left:2px}.g-item .sleeve{display:none}.g-done .g-item{grid-template-columns:minmax(0,1fr) auto;padding-left:14px}.g-name b{font-size:16px}.g-move{gap:4px}.g-move button{width:44px}
 .g-blind{grid-template-columns:minmax(0,1fr)}.g-now:has(>.sleeve){grid-template-columns:88px minmax(0,1fr);align-items:center}.g-now{top:100px;z-index:2;padding-block:10px}}
+/* seven clues: date, length, tempo and the people and place */
+.g-seven .g-guess{grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:12px}.g-seven .g-who{grid-column:1/-1}
+@media(max-width:860px){.g-seven .g-guess{grid-template-columns:repeat(6,minmax(0,1fr))}.g-seven .g-clue:nth-child(n){grid-column:span 3;order:0}.g-seven .g-clue:nth-child(6){grid-column:1/-1}}

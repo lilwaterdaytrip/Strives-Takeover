@@ -31,15 +31,19 @@ window.W = (() => {
     let id = slug(s.short); if (byId.has(id)) id += '-' + s.era.toLowerCase(); if (byId.has(id)) id += '-2';
     s.id = id; s.key = norm(s.short); byId.set(id, s); songs.push(s);
   }
-  songs.forEach(s => { s.status = 'released'; });
+  songs.forEach(s => { s.status = 'released'; s.studios = []; s.eng = []; });
   // Called again when the full list arrives (comp.js). recEra is the era he was in when he recorded it.
   const line = [], people = new Map();
-  function index(all) {
-    W.all = all; line.length = 0; people.clear(); byId.clear();
+  // Once the comp is in, every list is only what the comp has. Official songs it lacks stay in W.known, for links and matching.
+  function index(known) {
+    const inComp = known.filter(s => s.files?.length), all = inComp.length ? inComp : known;
+    W.known = known; W.all = all; line.length = 0; people.clear(); byId.clear();
     const live = eras.slice(0,10), pad = d => d.padEnd(8,'0');
-    for (const s of all) {
+    for (const s of known) {
       byId.set(s.id, s);
       s.recEra = s.rec ? (live.filter(e => pad(e.from) <= pad(s.rec)).pop() || live[0]).code : s.era;
+    }
+    for (const s of all) {
       if (s.rec || s.files?.length) line.push(s);
       for (const p of s.prod) { const k = slug(p); if (!k) continue; if (!people.has(k)) people.set(k,{name:p,id:k,songs:[]}); const l = people.get(k).songs; if (l[l.length-1] !== s) l.push(s); }
     }
@@ -82,7 +86,9 @@ window.W = (() => {
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = e.bg;
   }
 
-  const row = (s, extra) => `<a class="row" href="#song-${s.id}">${sleeve(s)}<span class="t"><b>${esc(s.title)}</b><small>${esc(s.prod.slice(0,3).join(', ')) || 'Producer unknown'}</small></span><span class="n">${extra ?? time(s.len)}</span></a>`;
+  const versions = s => (s.files || []).filter(f => f.kind === 'song').length;
+  const under = s => { const n = versions(s); return n ? `${esc(era(s.era).name)}, ${n} version${n > 1 ? 's' : ''}` : 'Producer unknown'; };
+  const row = (s, extra) => `<a class="row" href="#song-${s.id}">${sleeve(s)}<span class="t"><b>${esc(s.title)}</b><small>${esc(s.prod.slice(0,3).join(', ')) || under(s)}</small></span><span class="n">${extra ?? time(s.len)}</span></a>`;
 
   const pages = {}; let cleanup, root;
   const page = (name, def) => { pages[name] = def; };
@@ -102,6 +108,6 @@ window.W = (() => {
     scrollTo(0,0);
   }
   const go = h => { location.hash = h; };
-  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,paint,row,page,route,go,MON};
+  return {SITE,pages,eras,era,songs,projects,byId,line,people,index,prods,esc,slug,norm,short,date,time,rng,today,store,sleeve,paint,row,versions,page,route,go,MON};
 })();
 W.index(W.songs);

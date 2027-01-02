@@ -9,6 +9,7 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - It is private, for him only. Never write his Filen link into code, commits, issues or this file. He pastes it into the app.
 - juicewrld.io and juicewrldapi.com are inspiration. Ours should be better.
 - Push to GitHub whenever there is a rough draft.
+- No posthumous songs in the games.
 - Files in his library are only ever read, never renamed or changed.
 
 ## Done
@@ -21,24 +22,23 @@ The owner's private Juice WRLD app. Repo `lilwaterdaytrip/Strives-Takeover`, bra
 - Original cover art drawn in code, bundled fonts, phone layout
 
 ## Not finished
-1. Player: work stopped partway through testing. Still to check: next, previous, shuffle, repeat, seek, volume, the Loading percentage, Try again after a failed load, loading the next song early, saving zips, phone layout, scrolling speed with the real 8,020 files, and the local folder option.
-2. The whole app has not been run against the real comp yet. The list, grouping and one song download were.
-3. Put it on his computer and open it there. Opening `index.html` by double click should work but is untested. He has a Windows PC and a Mac; ask which first.
+1. Player controls are tested (next, previous, shuffle, repeat, seek, volume, loading, Try again, early loading, saving zips, phone layout, scrolling, local folder). Testing used fake data and a stand-in for the folder picker. Still to do by hand: pick a real folder, save a real zip over 1 GB, and try a real phone.
+2. The owner connected his real comp on January 1, 2027. He has not reported back on how it runs yet.
+3. A copy is on his Windows PC in `Downloads/Strives-Takeover`. Opening `wrld/index.html` from disk is tested in Chrome: it connects, plays and remembers the comp. Chrome logs two harmless font preload errors that way. The Mac is not set up.
 4. First play takes about 2 seconds because the full file downloads first. Look at starting playback after the first 1 MB piece. Original WAVs are larger and will take longer.
-5. Unreleased songs have no recording dates, producers or tempo, since file names don't carry them. They sit mid-era on the waveform. Ask where he wants those facts from.
+5. Done: dates, lengths, producers, tempo, studios and engineers come from `facts.js`, matched by comp file name. It is made by `tests/facts.py` from the juicewrldapi.com public API (run it again for new songs). Songs it lacks get their length from the mp3's own header. The owner first offered Darthh's Juice WRLD Discography Tracker on Google Sheets, but its owner has copying and downloading turned off. If he gets a copy of it, compare the two.
 6. About 700 original files and 38 sessions don't match a song yet. They still show in My files.
 7. Shared sessions named "A + B" are attached to both songs; check a few by eye.
-8. Games only use the 244 official songs. Ask if he wants unreleased ones in.
+8. Done: with the comp connected, every list and game uses only songs in the comp. Official songs not found in it are listed on the Connect page; check that list with him for file names that failed to match.
 9. Final name. "999 WRLD" is a placeholder (`SITE` in `core.js`, plus `index.html`).
 
 ## Waiting on the owner
 - Make the GitHub repo private (it is public)
-- Windows PC or Mac first
 - Does this replace 999 Log on `main`, or keep both
 - Songs to leave out, if any
 
 ## Files
-`data.js` official songs and dates. `core.js` eras, colours, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
+`data.js` official songs and dates. `facts.js` recording facts for comp files. `core.js` eras, colours, art, routing. `comp.js` Filen connection and grouping. `pages.js` pages. `games.js` games. `files.js` My files and player. Each has a matching CSS file where needed.
 
 ## Tests
-Python with Playwright, from `wrld/`: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed). Screenshots go to `/tmp`.
+Python with Playwright, from `wrld/`: `python3 tests/filen.py` (fake encrypted Filen, grouping, speed), `python3 tests/player.py` (playback), `python3 tests/shot.py` (pages and waveform speed), `python3 tests/controls.py` (every player control, or name parts: `order seek load save local double pages games lengths speed`, plus `facts` with `WRLD_FACTS=1` set; run `speed` alone). Needs `pip install playwright cryptography pillow`. Set `WRLD_CHROME=chrome` to use the installed Chrome. Screenshots go to the temp folder, or to `WRLD_OUT`.

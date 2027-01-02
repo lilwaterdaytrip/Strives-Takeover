@@ -63,7 +63,7 @@
     return mapJob = (async () => {
       const turn = songTurn, exact = new Map(), loose = new Map();
       const put = (m, k, s) => { if (!k) return; const a = m.get(k); a ? a.includes(s) || a.push(s) : m.set(k, [s]); };
-      for (const s of W.all || W.songs) {
+      for (const s of W.known || W.songs) {
         put(exact, tight(s.title), s); for (const v of s.versions || []) put(exact, tight(v.title || ''), s);
         put(loose, tight(s.short || s.title), s); put(loose, (s.key || '').replace(/ /g, ''), s); for (const k of s.keys || []) put(loose, k.replace(/ /g, ''), s);
         if (due()) await breathe();
@@ -381,11 +381,12 @@
     el.addEventListener('click', e => {
       const k = e.target.closest('[data-do]')?.dataset.do;
       if (k === 'play') toggle(); else if (k === 'prev') step(-1); else if (k === 'next') step(1); else if (k === 'again') play(cur);
-      else if (k === 'shuffle') { shuffle = !shuffle; bag = null; W.store.set('files.shuffle', shuffle); modes(); }
-      else if (k === 'repeat') { repeat = {off:'all', all:'one', one:'off'}[repeat] || 'off'; W.store.set('files.repeat', repeat); modes(); }
+      else if (k === 'shuffle') { shuffle = !shuffle; bag = null; aheadId = ''; W.store.set('files.shuffle', shuffle); modes(); }
+      else if (k === 'repeat') { repeat = {off:'all', all:'one', one:'off'}[repeat] || 'off'; aheadId = ''; W.store.set('files.repeat', repeat); modes(); }
     });
     bar.seek.addEventListener('input', () => { seeking = true; fill(bar.seek); bar.t0.textContent = W.time(+bar.seek.value) || '0:00'; });
     bar.seek.addEventListener('change', () => { seeking = false; audio.currentTime = +bar.seek.value; where(); });
+    for (const e of ['pointerup', 'pointercancel', 'blur']) bar.seek.addEventListener(e, () => setTimeout(() => { seeking = false; })); // dragging back to where it started sends no change event
     bar.vol.value = Math.round(audio.volume * 100); fill(bar.vol);
     bar.vol.addEventListener('input', () => { audio.volume = bar.vol.value / 100; fill(bar.vol); });
     bar.vol.addEventListener('change', () => W.store.set('files.volume', audio.volume));

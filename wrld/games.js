@@ -3,8 +3,23 @@
 (() => {
   const {esc, era, store, time, sleeve} = W;
   const filler = /interlude|skit|speaks|\(intro\)|^intro\b|outro/i;
-  const real = W.songs.filter(s => !filler.test(s.title));
-  const pool = real.filter(s => s.rec.length === 8 && s.bpm && s.len && s.prod.length); // every clue is known
+  // With the comp connected every game draws from it. comp is 'facts' when enough songs have every fact, or 'plain' when only
+  // what the files themselves say is known. It is '' without a comp.
+  const post = s => s.era === 'POST' || s.recEra === 'POST'; // the owner wants no posthumous songs in any game
+  let comp, real, pool, sized, placed, deck; // pool: daily and practice, sized: higher or lower, placed: put in order
+  const dated = s => s.rec.length === 8;
+  function stock() {
+    comp = W.comp?.connected ? 'plain' : ''; deck = null; real = W.all.filter(s => !filler.test(s.title) && !post(s));
+    pool = comp ? real.filter(s => s.len) : real.filter(s => s.rec.length === 8 && s.bpm && s.len && s.prod.length); // every clue is known
+    const known = comp ? real.filter(s => dated(s) && s.len && s.bpm && s.prod.length && s.studios?.length && s.eng?.length) : []; if (known.length >= 30) { comp = 'facts'; pool = known; }
+    sized = comp ? real.filter(s => s.len) : pool;
+    placed = comp ? real : pool;
+  }
+  stock();
+  const eraAt = s => W.eras.indexOf(era(s.recEra));
+  const apart = (a, b) => eraAt(a) !== eraAt(b) || (dated(a) && dated(b) && a.rec !== b.rec); // do we know which came first?
+  const earlier = (a, b) => eraAt(a) - eraAt(b) || (a.rec < b.rec ? -1 : 1);
+  const state = s => s.status === 'released' ? 'Released' : 'Unreleased', letter = s => (s.key.match(/[a-z0-9]/) || ['?'])[0].toUpperCase();
   const MAX = 8;
   const calm = matchMedia('(prefers-reduced-motion:reduce)'), mouse = matchMedia('(hover:hover)');
   const names = {daily:'Daily song', practice:'Practice', higher:'Higher or lower', order:'Put in order', blind:'Blind ranking'};
@@ -29,31 +44,40 @@
 
   /* Daily */
   const dayNumber = d => Math.round(Date.UTC(+d.slice(0,4), +d.slice(4,6) - 1, +d.slice(6)) / 864e5);
-  let deck; // one fixed shuffle, one song a day, so nothing repeats until every song has had a turn
-  const dailySong = d => { deck = deck || shuffle(pool, W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
-  const dailyState = d => { const s = store.get('daily', null); return s && s.day === d && Array.isArray(s.guesses) ? {day:d, guesses:s.guesses.filter(id => W.byId.has(id)).slice(0, MAX)} : {day:d, guesses:[]}; };
+  // one fixed shuffle, one song a day, so nothing repeats until every song has had a turn
+  const dailySong = d => { const s = store.get('daily', null), kept = s && s.day === d && (s.comp || '') === comp && W.byId.get(s.answer); if (kept && !post(kept)) return kept; // new uploads mustn't change today's song
+    deck = deck || shuffle(pool.slice().sort((a, b) => a.id < b.id ? -1 : 1), W.rng('999 wrld daily')); return deck[dayNumber(d) % deck.length]; };
+  const dailyState = d => { const s = store.get('daily', null); return s && s.day === d && (s.comp || '') === comp && !(W.byId.has(s.answer) && post(W.byId.get(s.answer))) && Array.isArray(s.guesses) ? {day:d, guesses:s.guesses.filter(id => W.byId.has(id)).slice(0, MAX)} : {day:d, guesses:[]}; };
   const streak = d => { const s = store.get('streak', {n:0, best:0, last:''}); return {...s, now: s.last && dayNumber(d) - dayNumber(s.last) <= 1 ? s.n : 0}; };
   const streakText = d => { const s = streak(d); return s.best ? `Streak ${many(s.now, 'day')}, best ${s.best}` : 'No streak yet'; };
 
-  function clues(g, a) {
+  function clues(g, a, c = comp) {
     const cmp = (x, y, more, less) => x === y ? ['Same', '='] : y > x ? [more, '+'] : [less, '-'];
-    const order = s => W.eras.indexOf(era(s.recEra)), both = g.prod.filter(p => a.prod.includes(p));
+    if (c === 'plain') return [
+      ['Era', era(g.recEra).name, ...cmp(eraAt(g), eraAt(a), 'Later', 'Earlier')],
+      ['Status', state(g), ...(state(g) === state(a) ? ['Same', '='] : ['Different', 'x'])],
+      ['Length', time(g.len), ...cmp(g.len, a.len, 'Longer', 'Shorter')],
+      ['Versions', W.versions(g), ...cmp(W.versions(g), W.versions(a), 'More', 'Fewer')],
+      ['First letter', letter(g), ...cmp(letter(g), letter(a), 'Later in A to Z', 'Earlier in A to Z')],
+    ];
+    const order = eraAt, share = (k, x, y) => { const b = x.filter(p => y.includes(p)); return [k, (b.length ? b : x).slice(0,2).join(', '), ...(b.length ? [x.length === y.length && b.length === x.length ? 'Same' : 'Shared', '='] : ['Not shared', 'x'])]; }, both = g.prod.filter(p => a.prod.includes(p));
     return [
       ['Era', era(g.recEra).name, ...cmp(order(g), order(a), 'Later', 'Earlier')],
       ['Recorded', day(g.rec), ...cmp(g.rec, a.rec, 'Later', 'Earlier')],
       ['Length', time(g.len), ...cmp(g.len, a.len, 'Longer', 'Shorter')],
       ['BPM', g.bpm, ...cmp(g.bpm, a.bpm, 'Higher', 'Lower')],
       ['Producer', (both.length ? both : g.prod).slice(0,2).join(', '), ...(both.length ? ['Shared', '='] : ['Not shared', 'x'])],
+      ...(c === 'facts' ? [share('Studio', g.studios, a.studios), share('Engineer', g.eng, a.eng)] : []),
     ];
   }
-  const guessRow = (g, a, n) => `<li class="g-guess"><div class="g-who">${sleeve(g)}<span><small>Guess ${n}</small><b>${esc(g.short)}</b></span></div>${clues(g, a).map(([k, v, word, m]) => `<div class="g-clue${m === '=' ? ' g-hit' : ''}"><small>${k}</small><span>${esc(v)}</span><b>${word}</b></div>`).join('')}</li>`;
+  const guessRow = (g, a, n, c) => `<li class="g-guess"><div class="g-who">${sleeve(g)}<span><small>Guess ${n}</small><b>${esc(g.short)}</b></span></div>${clues(g, a, c).map(([k, v, word, m]) => `<div class="g-clue${m === '=' ? ' g-hit' : ''}"><small>${k}</small><span>${esc(v)}</span><b>${word}</b></div>`).join('')}</li>`;
   const pips = (n, won) => `<span class="g-pips" aria-hidden="true">${Array.from({length:MAX}, (_, i) => `<i class="${i < n ? won && i === n - 1 ? 'g-won' : 'g-used' : ''}"></i>`).join('')}</span>`;
 
   function playDaily(root, practice) {
-    const today = W.today();
-    let answer = practice ? pick(pool) : dailySong(today), guesses = practice ? [] : dailyState(today).guesses, hits = [], on = 0;
+    const today = W.today(), mode = comp, songs = pool, kinds = {facts:'Era, date, length, BPM, producer, studio, engineer', plain:'Era, status, length, versions, first letter', '':'Era, date, length, BPM, producer'}[comp]; // a game keeps the list it started with
+    let answer = practice ? pick(songs) : dailySong(today), guesses = practice ? [] : dailyState(today).guesses, hits = [], on = 0;
     const box = mount(root, 'GBGR', head(practice ? 'Practice' : "Guess today's song",
-      `${practice ? 'A random song each time. Nothing here touches your streak.' : 'Everyone gets the same song today.'} Each clue is about the answer, so "earlier" means it was recorded before your guess.`) +
+      `${practice ? 'A random song each time. Nothing here touches your streak.' : mode ? 'One song from your comp each day.' : 'Everyone gets the same song today.'} Each clue is about the answer, so "earlier" means it ${mode === 'plain' ? 'is from an era' : 'was recorded'} before your guess.`) +
       `<div class="g-end" tabindex="-1" hidden></div>
       <div class="g-ask"><label for="g-q"></label><div class="g-combo">
         <input class="field" id="g-q" type="text" role="combobox" aria-expanded="false" aria-controls="g-list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type a song title">
@@ -61,6 +85,7 @@
         <div class="g-count"></div></div>
       <p class="g-say" role="status"></p><ol class="g-board" reversed></ol>
       <div class="acts g-foot"><a class="btn alt" href="${practice ? '#play-daily' : '#play-practice'}">${practice ? "Go to today's song" : 'Practice with a random song'}</a>${practice ? '<button class="btn alt" type="button" data-do="new">Skip to another song</button>' : ''}</div>`);
+    if (mode === 'facts') box.classList.add('g-seven');
     const $ = s => box.querySelector(s), q = $('#g-q'), list = $('.g-list'), board = $('.g-board'), end = $('.g-end'), say = $('.g-say');
     const won = () => guesses.at(-1) === answer.id, over = () => won() || guesses.length >= MAX;
 
@@ -74,10 +99,10 @@
     function search() {
       const k = W.norm(q.value); if (!k) return close();
       const first = [], rest = [];
-      for (const s of pool) { const i = s.key.indexOf(k); if (i < 0 || guesses.includes(s.id)) continue; (i === 0 ? first : rest).push(s); }
+      for (const s of songs) { const i = s.key.indexOf(k); if (i < 0 || guesses.includes(s.id)) continue; (i === 0 ? first : rest).push(s); }
       hits = first.concat(rest).slice(0, 6);
-      list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}</div>`).join('')
-        : '<p class="g-none">No song to guess by that name. Interludes, and songs missing a date or BPM, are left out.</p>';
+      list.innerHTML = hits.length ? hits.map((s, i) => `<div class="g-opt" role="option" id="g-o${i}" data-i="${i}" aria-selected="false">${esc(s.title)}${mode ? ` <small>${esc(era(s.recEra).name)}</small>` : ''}</div>`).join('')
+        : `<p class="g-none">No song to guess by that name. Posthumous songs, interludes, and songs missing ${{facts:'a date, tempo, producer, studio or engineer', plain:'a length', '':'a date or BPM'}[mode]}, are left out.</p>`;
       list.hidden = false; q.setAttribute('aria-expanded', 'true'); q.removeAttribute('aria-activedescendant'); on = 0; if (hits.length) mark(0);
     }
     function status() {
@@ -85,25 +110,25 @@
       $('label').textContent = `Guess ${guesses.length + 1} of ${MAX}`; $('.g-count').innerHTML = pips(guesses.length, won());
       if (practice) $('[data-do=new]').textContent = done ? 'Play another song' : 'Skip to another song';
       if (!done) { end.textContent = ''; return; }
-      end.innerHTML = `${sleeve(answer)}<div><h2>${won() ? `Got it in ${guesses.length}` : 'Out of guesses'}</h2><p>It was <b>${songLink(answer)}</b>, recorded ${W.date(answer.rec)}. ${time(answer.len)} long, ${answer.bpm} BPM, produced by ${esc(answer.prod.join(', '))}.</p>
+      end.innerHTML = `${sleeve(answer)}<div><h2>${won() ? `Got it in ${guesses.length}` : 'Out of guesses'}</h2><p>It was <b>${songLink(answer)}</b>, ${answer.rec ? `recorded ${W.date(answer.rec)}` : `from ${esc(era(answer.recEra).name)}`}. ${answer.est ? 'About ' : ''}${time(answer.len)} long${answer.bpm ? `, ${answer.bpm} BPM` : ''}${answer.prod.length ? `, produced by ${esc(answer.prod.join(', '))}` : ''}.${mode === 'facts' ? ` Recorded at ${esc(answer.studios.join(' and '))} with ${esc(answer.eng.join(', '))}.` : ''}</p>
         ${practice ? '' : `<p>${streakText(today)}. A new song arrives at midnight.</p>`}
-        <div class="acts">${practice ? '<button class="btn" type="button" data-do="new">Play another song</button>' : '<button class="btn" type="button" data-do="copy">Copy result</button>'}</div></div>`;
+        <div class="acts">${practice ? '<button class="btn" type="button" data-do="new">Play another song</button>' : '<button class="btn" type="button" data-do="copy">Copy result</button>'}${W.playable?.(answer) ? '<button class="btn alt" type="button" data-do="hear">Play the song</button>' : ''}</div></div>`;
     }
     function guess(s) {
       if (!s || over() || guesses.includes(s.id)) return;
       guesses.push(s.id); q.value = ''; close();
-      board.insertAdjacentHTML('afterbegin', guessRow(s, answer, guesses.length)); slide(board.firstChild, {transform:'translateY(-10px)', opacity:0});
+      board.insertAdjacentHTML('afterbegin', guessRow(s, answer, guesses.length, mode)); slide(board.firstChild, {transform:'translateY(-10px)', opacity:0});
       if (!practice) {
-        store.set('daily', {day:today, guesses});
+        store.set('daily', {day:today, guesses, answer:answer.id, comp:mode});
         if (over()) { const k = streak(today); if (k.last !== today) { const n = won() ? k.now + 1 : 0; store.set('streak', {n, best:Math.max(k.best, n), last:today}); } }
       }
-      say.textContent = over() ? '' : `${s.short}: ${clues(s, answer).map(c => `${c[0].toLowerCase()} ${c[2].toLowerCase()}`).join(', ')}.`;
+      say.textContent = over() ? '' : `${s.short}: ${clues(s, answer, mode).map(c => `${c[0].toLowerCase()} ${c[2].toLowerCase()}`).join(', ')}.`;
       status();
       if (over()) { end.focus({preventScroll:true}); scrollTo(0, 0); } else if (!mouse.matches) q.blur(); // put the phone keyboard away so the clues show
     }
-    function fresh() { let n; do n = pick(pool); while (n === answer); answer = n; guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
+    function fresh() { let n; do n = pick(songs); while (n === answer && songs.length > 1); answer = n; guesses = []; board.textContent = ''; say.textContent = ''; q.value = ''; close(); status(); if (mouse.matches) q.focus(); }
 
-    board.innerHTML = guesses.map((id, i) => guessRow(W.byId.get(id), answer, i + 1)).reverse().join(''); status();
+    board.innerHTML = guesses.map((id, i) => guessRow(W.byId.get(id), answer, i + 1, mode)).reverse().join(''); status();
     q.addEventListener('input', search);
     q.addEventListener('focus', () => { if (q.value) search(); if (!mouse.matches) $('.g-ask').scrollIntoView({block:'start'}); });
     q.addEventListener('blur', close);
@@ -118,26 +143,34 @@
       const o = e.target.closest('.g-opt'), b = e.target.closest('[data-do]');
       if (o) guess(hits[o.dataset.i]);
       else if (b && b.dataset.do === 'new') fresh();
-      else if (b) copy(b, `${W.SITE} daily song, ${W.date(today)}\n${won() ? `Got it in ${guesses.length} of ${MAX}` : `Missed it in ${MAX}`}\n\nEra, date, length, BPM, producer\n${guesses.map(id => clues(W.byId.get(id), answer).map(c => c[3]).join(' ')).join('\n')}\n\n${location.href.split('#')[0]}#play-daily`);
+      else if (b && b.dataset.do === 'hear') W.playSongs([answer]);
+      else if (b) copy(b, `${W.SITE} daily song, ${W.date(today)}\n${won() ? `Got it in ${guesses.length} of ${MAX}` : `Missed it in ${MAX}`}\n\n${kinds}\n${guesses.map(id => clues(W.byId.get(id), answer, mode).map(c => c[3]).join(' ')).join('\n')}\n\n${location.href.split('#')[0]}#play-daily`);
     });
   }
 
   /* Higher or lower */
   const facts = {
-    len: {gap:(a, b) => Math.abs(a.len - b.len) >= 5, ask:n => `Is ${n} longer or shorter?`, up:'Longer', down:'Shorter', show:s => time(s.len), val:s => s.len, name:'Length'},
-    bpm: {gap:(a, b) => Math.abs(a.bpm - b.bpm) >= 4, ask:n => `Is ${n} faster or slower?`, up:'Faster', down:'Slower', show:s => `${s.bpm} BPM`, val:s => s.bpm, name:'Speed'},
-    rec: {gap:(a, b) => a.rec !== b.rec, ask:n => `Was ${n} recorded later or earlier?`, up:'Later', down:'Earlier', show:s => day(s.rec), val:s => +s.rec, name:'Recorded'},
+    len: {ok:s => s.len, gap:(a, b) => Math.abs(a.len - b.len) >= (a.est || b.est ? 15 : 5), // lengths worked out from file size are approximate
+       ask:n => `Is ${n} longer or shorter?`, up:'Longer', down:'Shorter', show:s => time(s.len), val:s => s.len, name:'Length'},
+    bpm: {ok:s => s.bpm, gap:(a, b) => Math.abs(a.bpm - b.bpm) >= 4, ask:n => `Is ${n} faster or slower?`, up:'Faster', down:'Slower', show:s => `${s.bpm} BPM`, val:s => s.bpm, name:'Speed'},
+    rec: {ok:s => s.recEra !== 'POST' || dated(s), gap:apart, ask:n => `Was ${n} recorded later or earlier?`, up:'Later', down:'Earlier', show:s => dated(s) ? day(s.rec) : esc(era(s.recEra).name), more:(a, b) => earlier(a, b) < 0, name:'Recorded'},
+    ver: {ok:s => W.versions(s), gap:(a, b) => W.versions(a) !== W.versions(b), ask:n => `Does your comp have more or fewer versions of ${n}?`, up:'More', down:'Fewer', show:s => many(W.versions(s), 'version'), val:W.versions, name:'Versions'},
   };
   function playHigher(root) {
-    let a, b, f, run = 0, best = store.get('higher', 0);
+    const songs = sized; let a, b, f, run = 0, best = store.get('higher', 0);
     const box = mount(root, 'AFF', head(names.higher, 'One wrong answer ends the run.', '<p class="g-run" role="status"></p>') +
       `<h2 class="g-prompt" tabindex="-1"></h2><div class="g-duel"><div class="g-side"></div><div class="g-side"></div></div><p class="g-verdict" role="status"></p><div class="g-pair"></div>`);
     const $ = s => box.querySelector(s), [left, right] = box.querySelectorAll('.g-side'), pair = $('.g-pair'), verdict = $('.g-verdict');
     const side = (s, v) => `${sleeve(s)}<div><h3>${esc(s.short)}</h3><small>${f.name}</small><p class="g-val">${v}</p></div>`;
     const score = () => { $('.g-run').textContent = `Run ${run}, best ${best}`; };
     function round(next) {
-      a = next || pick(pool); f = facts[pick(['len', 'bpm', 'rec'])];
-      do b = pick(pool); while (b === a || !f.gap(a, b));
+      let fits = []; a = next;
+      for (let t = 0; t < 50 && !fits.length; t++) { // some facts aren't known for some songs, so look for a pair that has one
+        if (!a || t > 20) a = pick(songs); f = facts[pick(comp ? ['len', 'rec', 'bpm', 'ver'] : ['len', 'bpm', 'rec'])];
+        fits = f.ok(a) ? songs.filter(s => s !== a && f.ok(s) && f.gap(a, s)) : [];
+      }
+      if (!fits.length) { box.innerHTML = head(names.higher, 'There aren’t enough songs in your comp for this one yet.'); return; }
+      b = pick(fits);
       left.innerHTML = side(a, f.show(a)); right.innerHTML = side(b, '?');
       $('.g-prompt').textContent = f.ask(b.short); verdict.textContent = '';
       pair.innerHTML = `<button class="btn" type="button" data-up="1">${f.up}</button><button class="btn" type="button" data-up="0">${f.down}</button>`; score();
@@ -145,7 +178,7 @@
     box.addEventListener('click', e => {
       const t = e.target.closest('.g-pair button'); if (!t) return;
       if (t.dataset.up === undefined) { const keep = t.dataset.next ? b : null; if (!keep) run = 0; round(keep); slide(right, {transform:'translateX(16px)', opacity:0}); $('.g-prompt').focus({preventScroll:true}); return; }
-      const up = f.val(b) > f.val(a), ok = up === (t.dataset.up === '1'), v = right.querySelector('.g-val');
+      const up = f.more ? f.more(a, b) : f.val(b) > f.val(a), ok = up === (t.dataset.up === '1'), v = right.querySelector('.g-val');
       v.textContent = f.show(b); slide(v, {transform:'translateY(8px)', opacity:0});
       let record = false; if (ok) { run++; if (run > best) { best = run; record = true; store.set('higher', best); } } score();
       verdict.textContent = ok ? `Right. It's ${(up ? f.up : f.down).toLowerCase()}.` : `Wrong, it's ${(up ? f.up : f.down).toLowerCase()}. You got ${run} in a row${run && run === best ? ', your best so far' : ''}.`;
@@ -163,17 +196,17 @@
     let done, drag;
     const ends = () => { const k = list.children; for (let i = 0; i < k.length; i++) { k[i].querySelector('[data-by="-1"]').setAttribute('aria-disabled', i === 0); k[i].querySelector('[data-by="1"]').setAttribute('aria-disabled', i === k.length - 1); } };
     function deal() {
-      const five = []; for (const s of shuffle(pool)) { if (!five.some(x => x.rec === s.rec)) five.push(s); if (five.length === 5) break; }
-      if (five.every((s, i) => !i || five[i-1].rec < s.rec)) five.reverse(); // never hand over a solved one
+      const five = []; for (const s of shuffle(placed)) { if (five.every(x => apart(x, s))) five.push(s); if (five.length === 5) break; }
+      if (five.every((s, i) => !i || earlier(five[i-1], s) < 0)) five.reverse(); // never hand over a solved one
       list.innerHTML = five.map(s => `<li class="g-item" data-id="${s.id}"><span class="g-grip" aria-hidden="true">${arrow('M3 6h14M3 14h14')}</span>${sleeve(s)}<div class="g-name"><b>${esc(s.short)}</b><small></small></div><div class="g-move"><button type="button" data-by="-1" aria-label="Move ${esc(s.short)} up">${arrow('M4 13l6-6 6 6')}</button><button type="button" data-by="1" aria-label="Move ${esc(s.short)} down">${arrow('M4 7l6 6 6-6')}</button></div></li>`).join('');
       list.classList.remove('g-done'); done = false; say.textContent = ''; act.textContent = 'Check order'; ends();
     }
     // The neighbour is what moves in the page, so the pressed button keeps focus and a dragged row keeps its pointer.
     function swap(li, by) { const o = by < 0 ? li.previousElementSibling : li.nextElementSibling; if (!o) return null; by < 0 ? li.after(o) : li.before(o); return o; }
     function check() {
-      const ids = [...list.children].map(li => li.dataset.id), right = ids.slice().sort((x, y) => W.byId.get(x).rec < W.byId.get(y).rec ? -1 : 1); let n = 0;
+      const ids = [...list.children].map(li => li.dataset.id), right = ids.slice().sort((x, y) => earlier(W.byId.get(x), W.byId.get(y))); let n = 0;
       [...list.children].forEach((li, i) => { const at = right.indexOf(ids[i]), ok = at === i; n += ok; li.classList.toggle('g-ok', ok);
-        li.querySelector('small').textContent = W.date(W.byId.get(ids[i]).rec); li.querySelector('.g-move').innerHTML = `<span>${ok ? 'In place' : `Should be ${at + 1}`}</span>`; });
+        li.querySelector('small').textContent = (s => dated(s) ? W.date(s.rec) : era(s.recEra).name)(W.byId.get(ids[i])); li.querySelector('.g-move').innerHTML = `<span>${ok ? 'In place' : `Should be ${at + 1}`}</span>`; });
       const rec = store.get('order', {played:0, perfect:0}); rec.played++; if (n === 5) rec.perfect++; store.set('order', rec);
       done = true; list.classList.add('g-done'); act.textContent = 'Play five more';
       say.textContent = `${n === 5 ? 'All five in place.' : `${n} of 5 in place.`} Perfect rounds: ${rec.perfect} of ${rec.played}.`;
@@ -232,17 +265,20 @@
     const best = store.get('higher', 0), ord = store.get('order', {played:0, perfect:0}), art = shuffle(pool, W.rng('hub')).slice(0, 2);
     mount(root, 'HIH', `<h1>Games</h1><div class="g-hub">
       <a class="g-daily" href="#play-daily"><span class="g-q" aria-hidden="true">?</span><h2>Guess today's song</h2>
-        <p>Eight guesses, with clues from the session: when it was recorded, how long it runs, how fast, and who produced it.</p>
+        <p>Eight guesses, ${comp === 'facts' ? 'with clues from the session: when and where it was recorded, who engineered and produced it, how long it runs, and how fast' : comp ? 'with clues from your comp: its era, whether it came out, how long it runs, and how many versions you have' : 'with clues from the session: when it was recorded, how long it runs, how fast, and who produced it'}.</p>
         <div class="g-today">${pips(g.length, won)}<p><b>${won ? `Solved in ${g.length}` : done ? 'Missed today' : g.length ? `${g.length} of ${MAX} guesses used` : 'Not played today'}</b><br>${streakText(t)}</p></div>
         <span class="btn">${done ? 'See your result' : g.length ? 'Keep guessing' : "Play today's song"}</span></a>
       <div class="g-rest">
-        <a href="#play-higher"><span class="g-pic g-two" aria-hidden="true">${art.map(sleeve).join('')}</span><span><h2>Higher or lower</h2><p>Two songs, one question. Longer, faster or later?</p><small>${best ? `Best run ${best}` : 'No run yet'}</small></span></a>
-        <a href="#play-order"><span class="g-pic g-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><h2>Put in order</h2><p>Line up five songs by the day he recorded them.</p><small>${ord.played ? `${ord.perfect} perfect of ${ord.played} played` : 'Not played yet'}</small></span></a>
+        <a href="#play-higher"><span class="g-pic g-two" aria-hidden="true">${art.map(sleeve).join('')}</span><span><h2>Higher or lower</h2><p>Two songs, one question. ${comp ? 'Longer, faster, later or more versions?' : 'Longer, faster or later?'}</p><small>${best ? `Best run ${best}` : 'No run yet'}</small></span></a>
+        <a href="#play-order"><span class="g-pic g-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><h2>Put in order</h2><p>Line up five songs in the order he recorded them.</p><small>${ord.played ? `${ord.perfect} perfect of ${ord.played} played` : 'Not played yet'}</small></span></a>
         <a href="#play-blind"><span class="g-pic g-ten" aria-hidden="true">10</span><span><h2>Blind ranking</h2><p>Rank ten songs without knowing what comes next.</p><small>${blind && blind.at && blind.at < 10 ? `${blind.at} of 10 placed` : 'No right answers'}</small></span></a>
       </div></div><p class="g-more">Want more than one a day? <a href="#play-practice">Practice with a random song</a></p>`);
   }
 
+  let first = true;
+  W.onfull?.add(() => { stock(); if (blind && !blind.at) blind = null; W.pages.play.grows = first; first = false; }); // a later refresh never restarts a game
+
   const play = {daily:r => playDaily(r, false), practice:r => playDaily(r, true), higher:playHigher, order:playOrder, blind:playBlind};
-  W.page('games', {title:'Games', render:hub});
+  W.page('games', {grows:true, title:'Games', render:hub});
   W.page('play', {title:a => names[a] || 'Games', render:(r, a) => { (Object.hasOwn(play, a) ? play[a] : hub)(r); }});
 })();
